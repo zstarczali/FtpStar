@@ -1,6 +1,28 @@
 FtpStar - What's new
 ====================
 
+0.6.0
+-----
+- Commodore disk images: .d64 (1541), .d71 (1571) and .d81 (1581),
+  read and written by FtpStar itself, no other program needed.
+  - In the local pane a disk image opens like a folder (double-click):
+    copy files to and from the server, another folder or another
+    image, delete, rename, open a file (e.g. a .prg in VICE). The file
+    type is the extension (.prg, .seq, .usr, .del). Every change is
+    written to the image at once.
+  - Also as a connection of its own (Site Manager, or "Open in a
+    separate tab"), and FtpStar opens .d64 / .d71 / .d81 files
+    double-clicked in Finder / Explorer.
+  - The footer shows the free blocks ("600 / 664 blocks free") and
+    the directory entries.
+  - New, empty disk images: local pane's menu or the Site Manager.
+- PETSCII directory editor (Directory button, or the menu of a disk
+  image): the directory as LIST shows it on a C64, pixel exact with
+  the BESCII font, 2x or 3x zoom. Draw directory art with the PETSCII
+  characters, add, copy, move and delete lines, change the names,
+  types, locked / unclosed flags, the disk name and ID; undo / redo.
+  Detach the disk in the emulator before saving.
+
 0.5.5
 -----
 - ZX Spectrum Next SD images: hdfmonkey is now installed together with

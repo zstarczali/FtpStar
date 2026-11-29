@@ -29,7 +29,7 @@
 
 A two-pane file transfer client for **FTP, FTPS, SFTP, Amazon S3 (and S3-compatible storage) and Microsoft OneDrive**, built with Tauri 2 and Rust. A sibling of [GitStar](https://github.com/zstarczali/GitStar): the same look, the same themes.
 
-Current version **0.5.5** · **[Website and downloads](https://www.c64va.pro/ftpstar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
+Current version **0.6.0** · **[Website and downloads](https://www.c64va.pro/ftpstar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
 
 Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .rpm). MIT-licensed.
 
@@ -42,6 +42,7 @@ Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .
   - Amazon S3, plus Cloudflare R2, MinIO, Wasabi, Backblaze B2, DigitalOcean Spaces… through a custom endpoint and path-style addressing.
   - Microsoft OneDrive through Microsoft Graph with device-code sign-in; large files go up in 5 MiB pieces of an upload session.
   - ZX Spectrum Next SD card images (the `zxnext.sd` of CSpect, or ZEsarUX) through the bundled [hdfmonkey](https://codeberg.org/chwe/hdfmonkey) (a separate GPL-3.0 program, source in [src-tauri/hdfmonkey](src-tauri/hdfmonkey)): list, upload, download, new folder, delete and rename.
+  - Commodore disk images (`.d64`, `.d71`, `.d81`), read and written directly: open one like a folder in the local pane or as its own tab, copy files to and from it, delete and rename, see the free blocks, create empty images. A **PETSCII directory editor** draws the directory as a C64 lists it (pixel exact, with the [BESCII](https://codeberg.org/Dmian/font-bescii) font) for directory art, reordering, renaming, file types and the disk name / ID.
 - **Two panes**: local files on the left, the server on the right, a tab for every connection (with a colour per site).
 - **Views**: details, small icons or large icons per pane, with **image thumbnails** (also for files on the server).
 - **Transfer queue**: parallel transfers per connection, progress, speed and time left, stop, retry failed. While the queue is hidden, the status bar shows the overall progress. Folders are transferred with everything in them.

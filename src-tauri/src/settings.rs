@@ -128,7 +128,7 @@ impl Settings {
 pub struct Site {
     pub id: String,
     pub name: String,
-    /// ftp | ftps | ftps-implicit | sftp | s3 | onedrive | nextsd
+    /// ftp | ftps | ftps-implicit | sftp | s3 | onedrive | nextsd | cbm
     pub protocol: String,
     pub host: String,
     /// 0 = the protocol's default
@@ -158,6 +158,8 @@ pub struct Site {
     pub onedrive_account: String,
     /// ZX Spectrum Next SD card image (CSpect, ZEsarUX)
     pub sd_image: String,
+    /// Commodore disk image (.d64 / .d71 / .d81)
+    pub disk_image: String,
 }
 
 impl Site {

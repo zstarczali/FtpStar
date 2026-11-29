@@ -215,3 +215,43 @@ body.dragging, body.dragging * { cursor: copy !important; }
 .sync-list .new { color: var(--ok, #3fbf74); }
 .sync-list .dir { font-weight: 600; }
 .sync-list .upd { color: var(--warn, #e3a33a); }
+
+/* ── PETSCII directory editor (Commodore disk images) ── */
+.modal.wide.c64-modal { width: 1080px; height: 780px; max-width: 96vw; max-height: 94vh; }
+.c64-editor { display: flex; gap: 14px; align-items: flex-start; }
+.c64-left { flex: 1; min-width: 0; min-height: 0; align-self: stretch; display: flex; flex-direction: column; gap: 8px; }
+.c64-right { width: 330px; flex: none; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.c64-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.c64-modes { display: flex; gap: 4px; }
+.c64-modes .btn.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.c64-help { font-size: 11px; color: var(--text-dim); }
+.c64-border { flex: 1; min-width: 0; min-height: 0; display: flex; padding: 16px 24px; background: #6c5eb5; border-radius: 6px; }
+.c64-view { flex: 1; min-width: 0; min-height: 0; overflow: auto; background: #352879; }
+.c64-wrap { display: flex; flex-direction: column; gap: 10px; }
+.c64-bottom { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); }
+.c64-screen { display: block; cursor: crosshair; outline: none; image-rendering: pixelated; }
+.c64-screen:focus { box-shadow: 0 0 0 2px #ffd84a55; }
+.c64-rowtools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.c64-rowtools .btn.sm span { white-space: nowrap; }
+.c64-sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
+.c64-lbl { font-size: 12px; color: var(--text-dim); margin-left: 4px; }
+.inp.sm { padding: 2px 6px; font-size: 12px; height: auto; width: auto; }
+.c64-blocks { width: 72px !important; }
+.c64-info { display: flex; gap: 14px; font-size: 12px; color: var(--text-dim); }
+.c64-penrow { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.c64-pen { width: 32px; height: 32px; border-radius: 3px; image-rendering: pixelated; }
+.c64-pencode { font-family: ui-monospace, Menlo, Consolas, monospace; color: var(--text-dim); }
+.c64-palette { display: grid; grid-template-columns: repeat(12, 24px); gap: 2px; padding: 6px; background: #352879; border-radius: 6px; width: max-content; }
+.c64-pal { width: 24px; height: 24px; image-rendering: pixelated; cursor: pointer; outline: 1px solid transparent; }
+.c64-pal:hover { outline-color: #ffffff88; }
+.c64-pal.on { outline: 2px solid #ffd84a; }
+.c64-right > .note { display: flex; gap: 6px; font-size: 11.5px; color: var(--text-faint); line-height: 1.45; }
+.c64-modal .modal-b { flex: 1; min-height: 0; overflow: hidden; }
+.c64-modal .c64-wrap { flex: 1; min-height: 0; }
+.c64-modal .c64-editor { flex: 1; min-height: 0; align-items: stretch; }
+.fp-foot .disk-free { display: inline-flex; align-items: center; gap: 6px; }
+.fp-foot .disk-free b { font-weight: 600; color: var(--text); }
+.fp-foot .disk-bar { width: 60px; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; display: inline-block; }
+.fp-foot .disk-bar i { display: block; height: 100%; background: var(--accent); }
+.fp-foot .disk-bar i.full { background: #ef5d5d; }
+.fp-foot .disk-ent { margin-left: 6px; }
