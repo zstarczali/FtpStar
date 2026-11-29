@@ -1,6 +1,15 @@
 FtpStar - What's new
 ====================
 
+0.8.1
+-----
+- Fix (macOS): connections to devices on the local network (an
+  Ultimate, a NAS, an FTP server at home) failed with "No route to
+  host" (os error 65), because macOS was never asked for the Local
+  Network permission. FtpStar now asks for it at the first such
+  connection; allow it, or switch FtpStar on later in System Settings
+  → Privacy & Security → Local Network.
+
 0.8.0
 -----
 - Commodore Ultimate (Ultimate 64, Ultimate II+ / II+L, Commodore 64

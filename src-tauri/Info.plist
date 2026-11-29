@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- macOS asks for the local network permission only with this text; without it
+	     connections to devices on the LAN (an Ultimate, a NAS, a local FTP server)
+	     fail with "No route to host" (os error 65) -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>FtpStar connects to servers and devices on your local network, such as FTP servers, NAS boxes and Commodore Ultimate cartridges.</string>
+</dict>
+</plist>
