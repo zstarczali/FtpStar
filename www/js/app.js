@@ -37,6 +37,7 @@ export const PROTOS = {
   onedrive: { label: 'Microsoft OneDrive', icon: 'cloud', port: 0 },
   nextsd: { label: 'ZX Spectrum Next SD (hdfmonkey)', icon: 'drive', port: 0 },
   cbm: { label: 'Commodore D64 / D71 / D81', icon: 'disk', port: 0 },
+  ultimate: { label: 'Commodore Ultimate (U64, II+, C64U)', icon: 'chip', port: 21 },
   local: { get label() { return t('Helyi mappa (a jobb oldalon is helyi fájlok)'); }, icon: 'drive', port: 0 },
 };
 /** The right pane shows local files too (a "local" tab: two local panes). */
@@ -74,7 +75,7 @@ function dirSide(tab) {
   return has(tab.focus) ? tab.focus : has('local') ? 'local' : has('remote') ? 'remote' : null;
 }
 /** Protocols with a server address (URL, password, quick connect). */
-const isServer = (p) => ['ftp', 'ftps', 'ftps-implicit', 'sftp'].includes(p);
+const isServer = (p) => ['ftp', 'ftps', 'ftps-implicit', 'sftp', 'ultimate'].includes(p);
 /** File name of a path, for the SD image's label. */
 const baseName = (p) => (p || '').split(/[\\/]/).filter(Boolean).pop() || '';
 const TAB_COLORS = ['', '#4c8dff', '#3fbf74', '#e3a33a', '#ef5d5d', '#b65cf0', '#22d3ee', '#e05577'];
@@ -247,7 +248,8 @@ function activate(i) {
 /** Asks for the password when the site has none saved. Returns null on cancel. */
 async function askPassword(tab) {
   const p = tab.site.protocol;
-  if (p === 'onedrive' || p === 'nextsd' || p === 'cbm' || p === 'local' || tab.site.password) return '';
+  // the Ultimate's network password is optional: an empty field means none is set
+  if (p === 'onedrive' || p === 'nextsd' || p === 'cbm' || p === 'local' || p === 'ultimate' || tab.site.password) return '';
   if (p === 'sftp' && !tab.askPass) return ''; // keys are tried first
   const pw = h('input.inp', { type: 'password', spellcheck: 'false' });
   const save = h('input', { type: 'checkbox' });
@@ -270,7 +272,7 @@ async function askPassword(tab) {
 
 /** What is missing for a connection, or null. */
 function siteProblem(s) {
-  if (['ftp', 'ftps', 'ftps-implicit', 'sftp'].includes(s.protocol) && !s.host.trim()) return t('Nincs megadva a szerver címe.');
+  if (isServer(s.protocol) && !s.host.trim()) return t('Nincs megadva a szerver címe.');
   if (s.protocol === 's3' && !s.s3_bucket.trim()) return t('Nincs megadva a bucket neve.');
   if (s.protocol === 'onedrive' && !(s.onedrive_client_id || S.settings.onedrive_client_id || '').trim()) return t('Add meg a OneDrive-kapcsolat Azure alkalmazás (client) azonosítóját az Oldalkezelőben.');
   if (s.protocol === 'onedrive' && !s.onedrive_refresh_token) return t('Jelentkezz be a OneDrive-ba az Oldalkezelőben.');
@@ -306,6 +308,7 @@ async function connectTab(tab, accept = null, password = null) {
     tab.resume = null;
     tab.remote.back = [];
     renderAll();
+    if (isUltimate(tab)) ultStatus(tab);
     await listPane(tab, 'remote');
   } catch (e) {
     const s = String(e);
@@ -958,6 +961,7 @@ function openEntry(tab, side, name) {
   if (fsSide(tab, side) && isDiskImage(name) && !inImage(tab, side)) return navigate(tab, side, sideJoin(side, pane.path, name));
   if (side === 'local') invoke('open_path', { path: sideJoin(side, pane.path, name) }).catch((er) => toast(String(er), 'err'));
   else if (isLocalTab(tab)) invoke('open_path', { path: nativeOf(sideJoin(side, pane.path, name)) }).catch((er) => toast(String(er), 'err'));
+  else if (tab.session && isUltimate(tab) && ultRunOp(name)) ultRun(tab, { file: sideJoin(side, pane.path, name) }, name);
   else if (tab.session) { pane.sel = new Set([name]); pane.cursor = name; paintSelection(tab, side); editRemote(tab); }
 }
 
@@ -1066,6 +1070,7 @@ function paneMenu(e, tab, side) {
     fsSide(tab, side) && one && isArchive(one.name) && !inArchive(tab, side) ? { label: t('Kicsomagolás ide'), icon: 'download', action: () => extractArchive(tab, side, full, true) } : null,
     inArchive(tab, side) ? { label: t('Kilépés a tömörített fájlból'), icon: 'up', action: () => navigate(tab, side, archiveOuter(tab[side].path)) } : null,
     remote && tab.site.protocol === 'cbm' ? { label: t('Könyvtár szerkesztése (PETSCII)…'), icon: 'disk', disabled: !on, action: () => editDir(tab) } : null,
+    ...ultimateItems(tab, side, one, full),
     sel.length ? { label: t('Tulajdonságok…'), icon: 'info', key: 'Alt+Enter', action: () => infoDlg(tab, side) } : null,
     sel.length ? { label: remote ? t('Letöltés ({0})', sel.length) : t('Feltöltés ({0})', sel.length), icon: remote ? 'download' : 'upload', disabled: !on, key: 'F5', action: () => transfer(tab, side) } : null,
     '-',
@@ -1092,6 +1097,105 @@ function paneMenu(e, tab, side) {
     '-',
     ...sortItems(tab, side),
   ]);
+}
+
+// ───────────────────────── Commodore Ultimate ─────────────────────────
+
+const isUltimate = (tab) => tab?.site.protocol === 'ultimate';
+const ULT_DISK = /\.(d64|g64|d71|g71|d81)$/i;
+/** What a file can do on the Ultimate: [pattern, REST op, label, icon]. */
+const ULT_RUN = [
+  [/\.prg$/i, 'run_prg', () => t('Futtatás a C64-en'), 'play'],
+  [/\.prg$/i, 'load_prg', () => t('Betöltés a C64-be (RUN nélkül)'), 'download'],
+  [/\.crt$/i, 'run_crt', () => t('Cartridge indítása'), 'chip'],
+  [/\.sid$/i, 'sidplay', () => t('SID lejátszása'), 'music'],
+  [/\.mod$/i, 'modplay', () => t('MOD lejátszása'), 'music'],
+];
+
+/** How a file runs on the Ultimate: PRG, CRT, or a disk image (mount + LOAD + RUN). */
+const ultRunOp = (name) => (/\.prg$/i.test(name) ? 'run_prg' : /\.crt$/i.test(name) ? 'run_crt' : ULT_DISK.test(name) ? 'run_disk' : null);
+
+/** Runs a PRG, CRT or disk image (double-click on the Ultimate's files, or the menu). */
+async function ultRun(tab, src, name) {
+  const op = ultRunOp(name);
+  if (op !== 'run_disk') return ultCall(tab, { op, ...src }, t('Elküldve az Ultimate-nek: {0}', name));
+  // mount, reset, LOAD"*",8,1, RUN: it can take minutes, so no busy overlay
+  toast(t('{0}: csatolás, LOAD"*", majd RUN…', name), 'info');
+  try {
+    const r = await invoke('ultimate', { site: tab.site, req: { op, ...src } });
+    toast(r.dma ? t('{0} fut ({1} meghajtó, {2}); nem jött READY, ezért az első programja ({3}) DMA-val indult.', name, r.drive.toUpperCase(), r.bus, r.dma)
+      : r.run ? t('{0} fut ({1} meghajtó, {2}).', name, r.drive.toUpperCase(), r.bus) : t('{0} betöltve ({1} meghajtó, {2}); a RUN-t nem gépeltem be, mert nem jött READY (a program magától indult, vagy még tölt).', name, r.drive.toUpperCase(), r.bus), 'ok');
+  } catch (e) {
+    toast(t('Ultimate: {0}', friendly(e)), 'err');
+  }
+  await ultStatus(tab);
+}
+
+/** Product, firmware and the drives, for the menu; quietly empty when the REST API is off. */
+async function ultStatus(tab) {
+  try { tab.ult = await invoke('ultimate', { site: tab.site, req: { op: 'status' } }); } catch { tab.ult = null; }
+}
+
+/** Drives A and B: {id, bus, enabled, type, image}; the usual 8 and 9 when the status is not known. */
+function ultDrives(tab) {
+  const list = Array.isArray(tab.ult?.drives) ? tab.ult.drives : [];
+  return ['a', 'b'].map((id, i) => {
+    const d = list.map((x) => x[id]).find(Boolean) || {};
+    return { id, bus: d.bus_id ?? 8 + i, enabled: d.enabled ?? true, type: d.type || '', image: d.image_file ? (d.image_path || '') + d.image_file : '' };
+  });
+}
+
+async function ultCall(tab, req, done) {
+  try {
+    await busy(() => invoke('ultimate', { site: tab.site, req }));
+    if (done) toast(done, 'ok');
+  } catch (e) {
+    toast(t('Ultimate: {0}', friendly(e)), 'err');
+  }
+  if (req.op === 'mount' || req.op.startsWith('drive_')) await ultStatus(tab);
+}
+
+/** Mounts an image; a drive switched off is switched on first. */
+async function ultMount(tab, d, src, name) {
+  if (!d.enabled) {
+    try { await invoke('ultimate', { site: tab.site, req: { op: 'drive_on', drive: d.id } }); } catch (e) { toast(t('Ultimate: {0}', friendly(e)), 'err'); return; }
+  }
+  await ultCall(tab, { op: 'mount', drive: d.id, ...src }, t('{0} csatolva: {1} meghajtó ({2})', name, d.id.toUpperCase(), d.bus));
+}
+
+/** The Ultimate's part of the file menu: running and mounting what is selected, reset, drives. */
+function ultimateItems(tab, side, one, full) {
+  if (!isUltimate(tab) || !tab.session) return [];
+  const remote = side === 'remote';
+  // on the left only plain local files: they are sent in the request, not uploaded
+  const file = one && !one.dir && (remote || (!inImage(tab, side) && !inArchive(tab, side))) ? one : null;
+  const src = file ? (remote ? { file: full } : { local: fsPath(side, full) }) : null;
+  const via = remote ? '' : t(' (közvetlenül)');
+  const items = [];
+  if (file) {
+    if (ULT_DISK.test(file.name)) items.push({ label: t('Futtatás a C64-en (csatolás, LOAD, RUN)') + via, icon: 'play', action: () => ultRun(tab, src, file.name) });
+    for (const [re, op, label, ic] of ULT_RUN) {
+      if (re.test(file.name)) items.push({ label: label() + via, icon: ic, action: () => ultCall(tab, { op, ...src }, t('Elküldve az Ultimate-nek: {0}', file.name)) });
+    }
+    if (ULT_DISK.test(file.name)) {
+      for (const d of ultDrives(tab)) {
+        items.push({ label: t('Csatolás: {0} meghajtó ({1}){2}', d.id.toUpperCase(), d.bus, d.enabled ? '' : t(' – bekapcsolja')) + via, icon: 'disk', action: () => ultMount(tab, d, src, file.name) });
+      }
+    }
+  }
+  if (remote) {
+    for (const d of ultDrives(tab).filter((x) => x.image)) {
+      items.push({ label: t('Lemez kivétele: {0} meghajtó ({1})', d.id.toUpperCase(), baseName(d.image)), icon: 'up', action: () => ultCall(tab, { op: 'drive_remove', drive: d.id }, t('Lemez kivéve: {0} meghajtó', d.id.toUpperCase())) });
+    }
+    items.push(
+      { label: t('C64 reset'), icon: 'refresh', action: () => ultCall(tab, { op: 'reset' }, t('C64 reset')) },
+      { label: t('Ultimate menü (be / ki)'), icon: 'chip', action: () => ultCall(tab, { op: 'menu_button' }) },
+      { label: t('Ultimate újraindítása'), icon: 'power', action: () => ultCall(tab, { op: 'reboot' }, t('Az Ultimate újraindul')) },
+    );
+  }
+  if (!items.length) return [];
+  const i = tab.ult?.info;
+  return ['-', { header: i ? `${i.product || 'Ultimate'} · firmware ${i.firmware_version || '?'}` : 'Commodore Ultimate' }, ...items, '-'];
 }
 
 function siteUrl(site, path) {
@@ -2331,6 +2435,13 @@ async function siteManager(selectId = null, mode = null) {
           t('A CSpect (vagy ZEsarUX) által használt FAT kép, pl. a CSpect mappájában a zxnext.sd.'), '.full'),
       ), h('div.note', icon('info'), t('Íráskor zárd be a CSpectet: ha közben fut, nem látja a változást, vagy a saját írásával felülírhatja azt. Az átnevezés másolás + törlés, mert a hdfmonkey nem tud átnevezni. A fájlok dátumát a hdfmonkey nem mutatja.')));
     }
+    if (p === 'ultimate') {
+      rows.push(h('div.sm-grid',
+        field(t('Az Ultimate címe'), inp(s, 'host', { placeholder: '192.168.0.64' }), t('Az Ultimate menüjében: F2 → Network settings, vagy a C64 képernyőjén a menü fejlécében.'), '.wide'),
+        field(t('FTP port'), inp(s, 'port', { type: 'number', min: 0, max: 65535, placeholder: '21', value: s.port || '' })),
+        field(t('Hálózati jelszó'), inp(s, 'password', { type: 'password', placeholder: t('üres = nincs beállítva') }), null, '.full'),
+      ), h('div.note', icon('info'), t('A fájlok az Ultimate FTP szerverén mennek (Network services → FTP File Service: Enabled), a futtatás, a lemezkép csatolása és a reset a REST API-n (Web Remote Control Service: Enabled, firmware 3.11 vagy újabb). A jobb oldali panel helyi menüjében: PRG futtatása, CRT indítása, SID/MOD lejátszása, D64/D71/D81 csatolása; a bal oldaliban ugyanez egy helyi fájllal, feltöltés nélkül.')));
+    }
     if (p === 'cbm') {
       const setImage = (f) => { s.disk_image = f; if (!s.name || s.name === t('Új oldal')) s.name = 'C64 – ' + baseName(f); drawForm(); drawList(); };
       const browseImage = async () => {
@@ -2793,7 +2904,7 @@ async function init() {
     const site = S.sites.find((s) => s.id === id);
     if (!site) continue;
     // connect right away only when no password has to be asked
-    const silent = site.password || ['onedrive', 'sftp', 'nextsd', 'cbm', 'local'].includes(site.protocol);
+    const silent = site.password || ['onedrive', 'sftp', 'nextsd', 'cbm', 'local', 'ultimate'].includes(site.protocol);
     openTab(site, { connect: !!silent });
   }
   if (S.tabs.length) S.active = 0;

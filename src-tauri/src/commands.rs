@@ -334,7 +334,8 @@ pub async fn connect(state: State<'_, AppState>, site: Site, password: Option<St
     let pass = if site.password.is_empty() { password.unwrap_or_default() } else { site.password.clone() };
     let store = state.store.clone();
     let (conn, mut home) = match site.protocol.as_str() {
-        "ftp" | "ftps" | "ftps-implicit" => {
+        // the Ultimate's files are on its plain FTP server; the REST calls go through `ultimate`
+        "ftp" | "ftps" | "ftps-implicit" | "ultimate" => {
             let (c, home) = crate::ftp::Ftp::open(site.clone(), pass).await?;
             (Conn::Ftp(c), home)
         }
@@ -413,6 +414,12 @@ pub async fn remote_mkdir(state: State<'_, AppState>, session: String, path: Str
 #[tauri::command]
 pub async fn remote_remove(state: State<'_, AppState>, session: String, path: String, dir: bool) -> Result<(), String> {
     state.conn(&session)?.remove(&path, dir).await
+}
+
+/// A REST call to a Commodore Ultimate (run, mount, reset, status…).
+#[tauri::command]
+pub async fn ultimate(site: Site, req: crate::ultimate::Req) -> Result<serde_json::Value, String> {
+    crate::ultimate::call(&site, req).await
 }
 
 #[tauri::command]

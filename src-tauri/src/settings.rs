@@ -128,7 +128,7 @@ impl Settings {
 pub struct Site {
     pub id: String,
     pub name: String,
-    /// ftp | ftps | ftps-implicit | sftp | s3 | onedrive | nextsd | cbm
+    /// ftp | ftps | ftps-implicit | sftp | s3 | onedrive | nextsd | cbm | ultimate
     pub protocol: String,
     pub host: String,
     /// 0 = the protocol's default

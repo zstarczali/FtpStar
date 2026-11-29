@@ -12,6 +12,7 @@ pub mod s3;
 pub mod settings;
 pub mod sftp;
 pub mod thumb;
+pub mod ultimate;
 mod update;
 mod usage;
 pub mod xfer;
@@ -112,6 +113,7 @@ pub fn run() {
             commands::remote_mkdir,
             commands::remote_remove,
             commands::remote_rename,
+            commands::ultimate,
             commands::cbm_dir_read,
             commands::cbm_dir_write,
             commands::cbm_create,

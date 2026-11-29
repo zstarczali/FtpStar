@@ -1,6 +1,6 @@
 [package]
 name = "ftpstar"
-version = "0.7.0"
+version = "0.8.0"
 description = "FtpStar - FTP, SFTP, S3 and OneDrive client"
 edition = "2021"
 license = "MIT"
@@ -21,7 +21,7 @@ tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "fs", "io-util", "time", "macros"] }
-reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json", "stream"] }
+reqwest = { version = "0.12", default-features = false, features = ["native-tls", "json", "stream", "multipart"] }
 suppaftp = { version = "6", features = ["rustls", "deprecated"] }
 webpki-roots = "1"
 rustls-native-certs = "0.8"
