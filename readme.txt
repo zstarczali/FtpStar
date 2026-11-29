@@ -1,7 +1,7 @@
 FtpStar Installation Guide
 ==========================
 
-Version 0.5.5
+Version 0.6.1
 -------------
 On macOS the self-update installs the new version and restarts
 FtpStar, instead of only opening the downloaded .dmg.
@@ -168,3 +168,5 @@ License: MIT. Copyright (c) 2026 Zsolt Tarczali. See LICENSE.
 Third-party components retain their own licenses. The bundled hdfmonkey
 is a separate program under GPL-3.0; its source is in the folder
 src-tauri/hdfmonkey of https://github.com/zstarczali/FtpStar
+The PETSCII directory editor uses the characters of the BESCII font by
+Damian Vila (CC0 1.0, https://codeberg.org/Dmian/font-bescii).

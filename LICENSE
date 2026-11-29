@@ -40,4 +40,10 @@ Source:    the complete source and build script of the distributed version:
            src-tauri/hdfmonkey and src-tauri/build.rs in
            https://github.com/zstarczali/FtpStar
 
+Font data
+
+www/js/c64font.js holds the PETSCII characters of the BESCII font by Damian
+Vila (https://codeberg.org/Dmian/font-bescii), dedicated to the public domain
+under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+
 Other third-party components retain their own licenses.

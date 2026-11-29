@@ -1,4 +1,5 @@
 mod ai;
+pub mod cbm;
 mod claude_cli;
 pub mod commands;
 pub mod conn;
@@ -42,6 +43,11 @@ pub fn run() {
         Menu::with_items(app, &[&app_menu, &edit])
     });
     builder
+        // a second start (a disk image double-clicked while FtpStar runs) hands
+        // its files to this instance instead of opening another FtpStar
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            commands::open_files(app, commands::disk_images(args.into_iter().skip(1)));
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -51,6 +57,7 @@ pub fn run() {
         )
         .setup(|app| {
             commands::mark_start();
+            commands::open_files(app.handle(), commands::disk_images(std::env::args().skip(1)));
             let dir = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir().join("FtpStar"));
             usage::init(app.handle().clone(), dir.clone());
             app.manage(AppState::new(settings::Store::load(dir)));
@@ -102,6 +109,12 @@ pub fn run() {
             commands::remote_mkdir,
             commands::remote_remove,
             commands::remote_rename,
+            commands::cbm_dir_read,
+            commands::cbm_dir_write,
+            commands::cbm_create,
+            commands::cbm_dir_read_path,
+            commands::cbm_dir_write_path,
+            commands::take_open_files,
             commands::transfer,
             commands::cancel_transfer,
             commands::onedrive_device_start,
@@ -119,6 +132,14 @@ pub fn run() {
             update::download_and_install_update,
             update::update_server_check,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running FtpStar");
+        .build(tauri::generate_context!())
+        .expect("error while running FtpStar")
+        .run(|_app, _event| {
+            // macOS hands double-clicked files to the running app as an event
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                let paths = urls.into_iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.display().to_string());
+                commands::open_files(_app, commands::disk_images(paths));
+            }
+        });
 }

@@ -1,6 +1,6 @@
 [package]
 name = "ftpstar"
-version = "0.5.5"
+version = "0.6.1"
 description = "FtpStar - FTP, SFTP, S3 and OneDrive client"
 edition = "2021"
 license = "MIT"
@@ -17,6 +17,7 @@ cc = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-window-state = "2"
+tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "fs", "io-util", "time", "macros"] }

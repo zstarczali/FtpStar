@@ -7,6 +7,7 @@ import {
   initUiState, uiGet, uiSet, splitter, debounce, markdown,
 } from './util.js';
 import { aiUsageInit, aiUsageItem } from './aiusage.js';
+import { dirEditor, dirIo, newImageDlg, hostNameBytes, nameCanvas, lineCanvas, headerCells, entryCells, textCells, paddedName, cssRgb } from './petscii.js';
 
 const listen = (ev, cb) => window.__TAURI__.event.listen(ev, cb);
 
@@ -35,11 +36,29 @@ export const PROTOS = {
   s3: { label: 'Amazon S3', icon: 'bucket', port: 0 },
   onedrive: { label: 'Microsoft OneDrive', icon: 'cloud', port: 0 },
   nextsd: { label: 'ZX Spectrum Next SD (hdfmonkey)', icon: 'drive', port: 0 },
+  cbm: { label: 'Commodore D64 / D71 / D81', icon: 'disk', port: 0 },
 };
+/** A Commodore disk image file, opened as its own tab. */
+const isDiskImage = (name) => /\.(d64|d71|d81)$/i.test(name || '');
+/** The local pane shows the contents of a disk image (opened like a folder). */
+const inImage = (tab, side) => side === 'local' && !!tab && isDiskImage(tab.local.path);
+/** The pane shows the files of a Commodore disk image (left: opened like a folder; right: a disk image tab). */
+const diskPane = (tab, side) => inImage(tab, side) || (side === 'remote' && tab?.site.protocol === 'cbm' && !!tab.session);
+/** File names of disk images drawn with the C64 characters (the PETSCII button of the pane). */
+const petsciiNames = () => uiGet('fs.petscii') !== '0';
+/** The name of a row: PETSCII when it is switched on for a disk image, else the text. */
+const rowName = (tab, side, e) => (diskPane(tab, side) && petsciiNames() && !e.dir ? nameCanvas(hostNameBytes(e.name)) : e.name);
+
+/** The side whose disk image the directory editor works on: the focused one first. */
+function dirSide(tab) {
+  if (!tab) return null;
+  const has = (side) => (side === 'local' ? inImage(tab, 'local') : tab.site.protocol === 'cbm' && !!tab.session);
+  return has(tab.focus) ? tab.focus : has('local') ? 'local' : has('remote') ? 'remote' : null;
+}
 /** Protocols with a server address (URL, password, quick connect). */
 const isServer = (p) => ['ftp', 'ftps', 'ftps-implicit', 'sftp'].includes(p);
 /** File name of a path, for the SD image's label. */
-const baseName = (p) => (p || '').split(/[\/]/).filter(Boolean).pop() || '';
+const baseName = (p) => (p || '').split(/[\\/]/).filter(Boolean).pop() || '';
 const TAB_COLORS = ['', '#4c8dff', '#3fbf74', '#e3a33a', '#ef5d5d', '#b65cf0', '#22d3ee', '#e05577'];
 
 const cur = () => S.tabs[S.active] || null;
@@ -186,6 +205,7 @@ async function closeTab(i) {
   const running = S.queue.filter((j) => j.tabId === tab.id && (j.status === 'running' || j.status === 'queued'));
   const ok = running.length
     ? await confirmDlg(t('Fül bezárása'), t('Bezárod a(z) „{0}” fület?\n{1} átvitel még fut vagy várakozik ezen a kapcsolaton, ezek megszakadnak.', tab.site.name || tab.site.host, running.length), t('Bezárás'), true)
+    : !S.sites.some((s) => s.id === tab.site.id) ? await confirmDlg(t('Fül bezárása'), t('Bezárod a(z) „{0}” fület?', tab.site.name || tab.site.host), t('Bezárás'))
     : await confirmDlg(t('Fül bezárása'), t('Bezárod a(z) „{0}” fület?\nA kapcsolat bontódik, az oldal az Oldalkezelőben megmarad.', tab.site.name || tab.site.host), t('Bezárás'));
   if (!ok) return;
   i = S.tabs.indexOf(tab);
@@ -207,7 +227,7 @@ function activate(i) {
 /** Asks for the password when the site has none saved. Returns null on cancel. */
 async function askPassword(tab) {
   const p = tab.site.protocol;
-  if (p === 'onedrive' || p === 'nextsd' || tab.site.password) return '';
+  if (p === 'onedrive' || p === 'nextsd' || p === 'cbm' || tab.site.password) return '';
   if (p === 'sftp' && !tab.askPass) return ''; // keys are tried first
   const pw = h('input.inp', { type: 'password', spellcheck: 'false' });
   const save = h('input', { type: 'checkbox' });
@@ -235,6 +255,7 @@ function siteProblem(s) {
   if (s.protocol === 'onedrive' && !(s.onedrive_client_id || S.settings.onedrive_client_id || '').trim()) return t('Add meg a OneDrive-kapcsolat Azure alkalmazás (client) azonosítóját az Oldalkezelőben.');
   if (s.protocol === 'onedrive' && !s.onedrive_refresh_token) return t('Jelentkezz be a OneDrive-ba az Oldalkezelőben.');
   if (s.protocol === 'nextsd' && !(s.sd_image || '').trim()) return t('Nincs megadva az SD kártya képfájlja.');
+  if (s.protocol === 'cbm' && !(s.disk_image || '').trim()) return t('Nincs megadva a lemezkép fájl.');
   return null;
 }
 
@@ -317,6 +338,9 @@ async function listPane(tab, side, { keepSel = true } = {}) {
       if (!S.settings.show_hidden) entries = entries.filter((e) => !e.name.startsWith('.'));
     }
     pane.entries = entries;
+    pane.disk = null;
+    const diskIo = side === 'local' ? (isDiskImage(pane.path) ? dirIo.path(pane.path) : null) : tab.site.protocol === 'cbm' ? dirIo.session(tab.session) : null;
+    if (diskIo) diskIo.read().then((d) => { pane.disk = d; if (tab === cur()) { if (pane.c64) renderRows(tab, side); else renderFoot(tab, side); } }).catch(() => {});
     if (keepSel) { const names = new Set(entries.map((e) => e.name)); pane.sel = new Set([...pane.sel].filter((n) => names.has(n))); }
     else pane.sel.clear();
   } catch (e) {
@@ -361,6 +385,7 @@ function filterRe(f) {
 function visibleEntries(pane) {
   const re = filterRe(pane.filter);
   const list = re ? pane.entries.filter((e) => re.test(e.name)) : pane.entries.slice();
+  if (pane.c64) return list; // a disk image as the C64 lists it: in directory order
   const { key, asc } = pane.sort;
   const dir = asc ? 1 : -1;
   list.sort((a, b) => {
@@ -465,7 +490,7 @@ function renderToolbar() {
     tb('upload', t('Feltöltés'), () => transfer(tab, 'local'), { disabled: !on || !tab.local.sel.size, title: t('A kijelölt helyi elemek feltöltése (F5)') }),
     tb('download', t('Letöltés'), () => transfer(tab, 'remote'), { disabled: !on || !tab.remote.sel.size, title: t('A kijelölt távoli elemek letöltése (F5)') }),
     h('div.tb-sep'),
-    tb('folderPlus', t('Új mappa'), () => mkdirDlg(tab, tab.focus), { disabled: !tab || (tab.focus === 'remote' && !on), title: t('Új mappa (F7)') }),
+    tb('folderPlus', t('Új mappa'), () => mkdirDlg(tab, tab.focus), { disabled: !tab || inImage(tab, tab.focus) || (tab.focus === 'remote' && (!on || tab.site.protocol === 'cbm')), title: t('Új mappa (F7)') }),
     tb('rename', t('Átnevezés'), () => renameDlg(tab, tab.focus), { disabled: !hasSel || fp.sel.size !== 1, title: t('Átnevezés (F2)') }),
     tb('trash', t('Törlés'), () => deleteSel(tab, tab.focus), { disabled: !hasSel, title: t('Törlés (Del)') }),
     tb('refresh', t('Frissítés'), () => { listPane(tab, 'local'); listPane(tab, 'remote'); }, { disabled: !tab, title: t('Frissítés (Ctrl+R)') }),
@@ -474,6 +499,7 @@ function renderToolbar() {
     tb('compare', t('Összevetés'), () => { tab.compare = !tab.compare; renderAll(); }, { disabled: !on, cls: tab?.compare ? '.on' : '', title: t('A két oldal összevetése: hiányzó, eltérő és újabb fájlok kiemelése') }),
     aiOn() ? tb('sparkle', t('AI elemzés'), () => aiFolder(tab), { disabled: !on, cls: '.ai', title: t('A két mappa (almappákkal) összevetése, és AI összefoglaló: mi változott, melyik oldal újabb, kockázatok, teendők') }) : null,
     tb('edit', t('Szerkesztés'), () => editRemote(tab), { disabled: !on || tab.focus !== 'remote' || fp.sel.size !== 1 || [...fp.entries].find((e) => fp.sel.has(e.name))?.dir, title: t('Távoli fájl megnyitása szerkesztésre; mentéskor automatikusan visszatöltődik') }),
+    dirSide(tab) || tab?.site.protocol === 'cbm' ? tb('disk', t('Könyvtár'), () => editDir(tab), { disabled: !dirSide(tab), title: t('A lemez könyvtárának szerkesztése PETSCII-szerkesztővel: sorrend, nevek, típusok, „direktori art”') }) : null,
     h('div.tb-spacer'),
     ...(S.donationVisible ? [h('span.tb-donate', tb('heart', t('Adomány'), () => openDonate(), { title: t('Az FtpStar ingyenes. Ha hasznos neked, egy kis adománnyal támogathatod a fejlesztést.') }))] : []),
     tb('queue', t('Átvitelek'), () => { S.queueOpen = !S.queueOpen; uiSet('fs.queueOpen', S.queueOpen ? '1' : '0'); renderQueue(); renderXferStatus(); }, { badge: active || null, cls: S.queueOpen ? '.on' : '' }),
@@ -520,6 +546,7 @@ function siteSubtitle(s) {
   if (s.protocol === 's3') return `${s.s3_bucket || '?'} · ${s.s3_endpoint || s.s3_region || 'AWS'}`;
   if (s.protocol === 'onedrive') return s.onedrive_account || t('nincs bejelentkezve');
   if (s.protocol === 'nextsd') return s.sd_image || '?';
+  if (s.protocol === 'cbm') return s.disk_image || '?';
   return `${s.user ? s.user + '@' : ''}${s.host}${s.port ? ':' + s.port : ''}`;
 }
 
@@ -668,6 +695,9 @@ function renderPaneHead(tab, side) {
       remote ? statusDot(tab) : null, pane.loading ? icon('refresh', 'spin') : null, h('span.grow'),
       remote && !tab.session && tab.status !== 'connecting' ? h('button.btn.sm.primary', { on: { click: () => connectTab(tab) } }, icon('plug'), t('Kapcsolódás')) : null,
       h('div.fp-views',
+        diskPane(tab, side) ? h('button.icon-btn.petscii-btn' + (petsciiNames() ? '.on' : ''), {
+          title: t('PETSCII nevek: a fájlnevek a C64 karaktereivel (be / ki)'),
+          on: { click: () => { uiSet('fs.petscii', petsciiNames() ? '0' : '1'); for (const sd of ['local', 'remote']) if (diskPane(tab, sd)) renderPane(tab, sd); } } }, 'C64') : null,
         h('button.icon-btn', { title: t('Rendezés: {0} ({1})', SORTS.find(([k]) => k === pane.sort.key)?.[1]() || '', pane.sort.asc ? t('növekvő') : t('csökkenő')),
           on: { click: (e) => contextMenu(e, sortItems(tab, side)) } }, icon('sort')),
         VIEWS.map(([v, ic, label]) => h('button.icon-btn' + (pane.view === v ? '.on' : ''),
@@ -711,6 +741,9 @@ function renderRows(tab, side) {
     renderFoot(tab, side);
     return;
   }
+  pane.c64 = diskPane(tab, side) && petsciiNames();
+  pane.el.classList.toggle('c64', pane.c64);
+  if (pane.c64) { renderC64Rows(tab, side, body); return; }
   const list = visibleEntries(pane);
   const frag = document.createDocumentFragment();
   const parent = sideParent(side, pane.path);
@@ -732,20 +765,60 @@ function renderRows(tab, side) {
       const tile = h('div.frow.tile' + cls, { dataset: { name: e.name },
         title: `${e.name}${e.dir ? '' : '\n' + fmtSize(e.size)}${e.mtime ? '\n' + fmtDate(e.mtime, true) : ''}` },
         h('div.ti', icon(e.drive ? 'drive' : e.dir ? 'folder' : isImg ? 'image' : fileIcon(e.name)), img),
-        h('div.tn', e.name, e.link ? h('span.lnk', ' ↪') : null),
+        h('div.tn', rowName(tab, side, e), e.link ? h('span.lnk', ' ↪') : null),
         pane.view === 'large' ? h('div.tm', e.dir ? '' : fmtSize(e.size)) : null);
       if (img) { tile._want = () => wantThumb(tab, side, e, px, img); thumbObserver.observe(tile); }
       frag.append(tile);
       continue;
     }
     frag.append(h('div.frow' + cls, { dataset: { name: e.name } },
-      h('div.fc.c-name', icon(e.drive ? 'drive' : e.dir ? 'folder' : fileIcon(e.name)), h('span.n', e.name), e.link ? h('span.lnk', '↪') : null),
+      h('div.fc.c-name', { title: diskPane(tab, side) && petsciiNames() ? e.name : null }, icon(e.drive ? 'drive' : e.dir ? 'folder' : fileIcon(e.name)), h('span.n', rowName(tab, side, e)), e.link ? h('span.lnk', '↪') : null),
       h('div.fc.c-size', e.dir ? '' : fmtSize(e.size)),
       h('div.fc.c-mtime', e.mtime ? fmtDate(e.mtime, true) : ''),
       h('div.fc.c-perms', e.perms || '')));
   }
   if (!list.length && parent == null) frag.append(h('div.empty.small', pane.filter ? t('Nincs találat') : t('Üres mappa')));
   else if (!list.length) frag.append(h('div.empty.small', pane.filter ? t('Nincs találat') : t('Üres mappa')));
+  body.replaceChildren(frag);
+  body.querySelector('.frow.cur')?.scrollIntoView({ block: 'nearest' });
+  renderFoot(tab, side);
+}
+
+/**
+ * A disk image as LIST shows it on a C64: the header in reverse, a line per
+ * file (blocks, "name", type) in directory order, BLOCKS FREE. Drawn with the
+ * C64 characters in the theme's text colour on the pane's own background; the
+ * names and block counts come from the disk's directory.
+ */
+function renderC64Rows(tab, side, body) {
+  const pane = tab[side];
+  body.className = 'fp-body c64-list';
+  pane.el.classList.remove('tiles');
+  const d = pane.disk;
+  const list = visibleEntries(pane);
+  const colors = { fg: cssRgb(getComputedStyle(body).color), bg: null };
+  const line = (cells, width) => lineCanvas(cells, width, colors);
+  // the directory read with the listing: the same files in the same order
+  const dirOf = d && d.entries.length === pane.entries.length ? (e) => d.entries[pane.entries.indexOf(e)] : () => null;
+  const TYPES = ['DEL', 'SEQ', 'PRG', 'USR', 'REL', 'CBM'];
+  const frag = document.createDocumentFragment();
+  if (sideParent(side, pane.path) != null && side === 'local' && !pane.filter) {
+    frag.append(h('div.frow.up.c64-row', { dataset: { name: '..' }, title: t('Kilépés a lemezképből') }, line(textCells('..'))));
+  }
+  if (d) frag.append(h('div.c64-line', line(headerCells({ name: d.name, id: d.id }))));
+  for (const e of list) {
+    const di = dirOf(e);
+    const p = e.perms || '';
+    const ftype = di ? di.ftype : ((p.startsWith('*') ? 0 : 0x80) | (p.endsWith('<') ? 0x40 : 0) | Math.max(0, TYPES.indexOf(p.replace(/[*<]/g, ''))));
+    const blocks = di ? di.blocks : Math.ceil((e.size || 0) / 254);
+    const name = di ? di.name : paddedName(hostNameBytes(e.name));
+    const mark = compareMark(tab, side, e);
+    const cls = (pane.sel.has(e.name) ? '.sel' : '') + (pane.cursor === e.name ? '.cur' : '') + (mark ? '.cmp-' + mark : '') + (isCut(tab, side, e) ? '.cut' : '');
+    frag.append(h('div.frow.c64-row' + cls, { dataset: { name: e.name }, title: `${e.name} · ${fmtSize(e.size)}` },
+      line(entryCells({ blocks, ftype, name }), 28)));
+  }
+  if (!list.length && pane.filter) frag.append(h('div.empty.small', t('Nincs találat')));
+  if (d) frag.append(h('div.c64-line', line(textCells(`${d.free} BLOCKS FREE.`))));
   body.replaceChildren(frag);
   body.querySelector('.frow.cur')?.scrollIntoView({ block: 'nearest' });
   renderFoot(tab, side);
@@ -764,7 +837,19 @@ function renderFoot(tab, side) {
   const selSize = sel.reduce((a, e) => a + (e.dir ? 0 : e.size || 0), 0);
   foot.replaceChildren(
     h('span', sel.length ? t('{0} kijelölve ({1})', sel.length, fmtSize(selSize)) : t('{0} mappa, {1} fájl ({2})', pane.entries.length - files.length, files.length, fmtSize(files.reduce((a, e) => a + (e.size || 0), 0)))),
+    pane.disk ? diskFree(pane.disk) : null,
     tab.compare && side === 'remote' ? h('span.legend', h('i.cmp-only'), t('csak itt'), h('i.cmp-newer'), t('újabb'), h('i.cmp-diff'), t('eltér')) : null);
+}
+
+/** "D64 · 600 / 664 blokk szabad" with a bar, and the directory entries, for a disk image's footer. */
+function diskFree(d) {
+  const total = d.total || d.free;
+  const used = total ? Math.max(0, Math.min(1, (total - d.free) / total)) : 0;
+  return h('span.disk-free', { title: t('{0} szabad blokk ({1}), {2} foglalt', d.free, fmtSize(d.free * 254), total - d.free) },
+    h('b', d.kind.toUpperCase()),
+    h('span.disk-bar', h('i', { style: { width: Math.round(used * 100) + '%' }, class: used > 0.9 ? 'full' : '' })),
+    t('{0} / {1} blokk szabad', d.free, total),
+    h('span.disk-ent', t('{0} / {1} bejegyzés', d.entries.length, d.max)));
 }
 
 // ───────────────────────── pane interaction ─────────────────────────
@@ -809,6 +894,32 @@ function paintSelection(tab, side) {
   renderFoot(tab, side);
 }
 
+/** Opens a local disk image in a tab: its saved site, an open tab, or a new unsaved one. */
+async function openImageTab(path, { edit = false } = {}) {
+  const same = (s) => s.protocol === 'cbm' && normPath(s.disk_image || '') === normPath(path);
+  let tab = S.tabs.find((tb) => same(tb.site));
+  if (tab) activate(S.tabs.indexOf(tab));
+  else {
+    let site = S.sites.find(same);
+    if (!site) {
+      site = blankSite('cbm');
+      site.name = baseName(path);
+      site.disk_image = path;
+      site.local_dir = localParent(path) || '';
+    }
+    tab = openTab(site, { connect: false });
+  }
+  if (!tab.session) await connectTab(tab);
+  if (edit && tab.session) editDir(tab);
+}
+
+/** Disk images handed over by the system (double-click in Finder / Explorer, "Open with"). */
+async function takeOpenFiles() {
+  let paths = [];
+  try { paths = await invoke('take_open_files'); } catch {}
+  for (const p of paths) await openImageTab(p, { edit: true });
+}
+
 function openEntry(tab, side, name) {
   const pane = tab[side];
   if (name === '..') return goUp(tab, side);
@@ -817,6 +928,7 @@ function openEntry(tab, side, name) {
   if (e.dir) return navigate(tab, side, e.drive ? e.name : sideJoin(side, pane.path, e.name));
   // a file: open it in its default app (a remote one through a temporary
   // copy that is uploaded again when saved); F5 / dragging transfers
+  if (side === 'local' && isDiskImage(name) && !inImage(tab, side)) return navigate(tab, side, sideJoin(side, pane.path, name));
   if (side === 'local') invoke('open_path', { path: sideJoin(side, pane.path, name) }).catch((er) => toast(String(er), 'err'));
   else if (tab.session) { pane.sel = new Set([name]); pane.cursor = name; paintSelection(tab, side); editRemote(tab); }
 }
@@ -910,6 +1022,12 @@ function paneMenu(e, tab, side) {
     one?.dir ? { label: t('Megnyitás'), icon: 'folder', action: () => openEntry(tab, side, one.name) } : null,
     !remote && one && !one.dir ? { label: t('Megnyitás alapértelmezett programmal'), icon: 'file', action: () => invoke('open_path', { path: full }).catch((er) => toast(er, 'err')) } : null,
     remote && one && !one.dir ? { label: t('Szerkesztés (automatikus visszatöltés)'), icon: 'edit', action: () => editRemote(tab) } : null,
+    !remote && one && isDiskImage(one.name) && !inImage(tab, side) ? { label: t('Lemezkép megnyitása'), icon: 'disk', action: () => navigate(tab, side, full) } : null,
+    !remote && one && isDiskImage(one.name) && !inImage(tab, side) ? { label: t('Könyvtár szerkesztése (PETSCII)…'), icon: 'edit', action: () => editImageFile(tab, full) } : null,
+    !remote && one && isDiskImage(one.name) && !inImage(tab, side) ? { label: t('Megnyitás külön fülön'), icon: 'disk', action: () => openImageTab(full) } : null,
+    inImage(tab, side) ? { label: t('Könyvtár szerkesztése (PETSCII)…'), icon: 'edit', action: () => editDir(tab, 'local') } : null,
+    inImage(tab, side) ? { label: t('Kilépés a lemezképből'), icon: 'up', action: () => goUp(tab, side) } : null,
+    remote && tab.site.protocol === 'cbm' ? { label: t('Könyvtár szerkesztése (PETSCII)…'), icon: 'disk', disabled: !on, action: () => editDir(tab) } : null,
     sel.length ? { label: t('Tulajdonságok…'), icon: 'info', key: 'Alt+Enter', action: () => infoDlg(tab, side) } : null,
     sel.length ? { label: remote ? t('Letöltés ({0})', sel.length) : t('Feltöltés ({0})', sel.length), icon: remote ? 'download' : 'upload', disabled: !on, key: 'F5', action: () => transfer(tab, side) } : null,
     '-',
@@ -919,7 +1037,8 @@ function paneMenu(e, tab, side) {
     sel.length ? { label: t('Másolás'), icon: 'copy', key: 'Ctrl+C', disabled: remote && !on, action: () => clipSel(tab, side, false) } : null,
     { label: t('Beillesztés'), icon: 'paste', key: 'Ctrl+V', disabled: remote ? !on : !pane.path, action: () => pasteTo(tab, side) },
     '-',
-    { label: t('Új mappa…'), icon: 'folderPlus', key: 'F7', disabled: remote && !on, action: () => mkdirDlg(tab, side) },
+    { label: t('Új mappa…'), icon: 'folderPlus', key: 'F7', disabled: inImage(tab, side) || (remote && (!on || tab.site.protocol === 'cbm')), action: () => mkdirDlg(tab, side) },
+    !remote && pane.path && !inImage(tab, side) ? { label: t('Új Commodore lemezkép…'), icon: 'disk', action: async () => { const f = await newImageDlg(pane.path, localJoin); if (f) { await listPane(tab, 'local'); pane.sel = new Set([baseName(f)]); pane.cursor = baseName(f); renderRows(tab, 'local'); } } } : null,
     one ? { label: t('Átnevezés…'), icon: 'rename', key: 'F2', action: () => renameDlg(tab, side) } : null,
     sel.length ? { label: t('Törlés ({0})', sel.length), icon: 'trash', key: 'Del', danger: true, action: () => deleteSel(tab, side) } : null,
     '-',
@@ -1943,6 +2062,20 @@ function updateJobRow(j) {
 
 // ───────────────────────── edit a remote file ─────────────────────────
 
+/** The PETSCII directory editor of a disk image tab. */
+function editDir(tab, side = dirSide(tab)) {
+  if (side === 'local' && inImage(tab, 'local')) {
+    const path = tab.local.path;
+    return dirEditor(dirIo.path(path), baseName(path), () => listPane(tab, 'local'));
+  }
+  if (side === 'remote' && tab?.session) dirEditor(dirIo.session(tab.session), tab.site.name || baseName(tab.site.disk_image), () => listPane(tab, 'remote'));
+}
+
+/** The directory editor of a local disk image file (without opening it). */
+function editImageFile(tab, path) {
+  dirEditor(dirIo.path(path), baseName(path), () => { if (tab && isDiskImage(tab.local.path)) listPane(tab, 'local'); });
+}
+
 async function editRemote(tab) {
   const sel = selectedEntries(tab, 'remote');
   if (sel.length !== 1 || sel[0].dir || !tab.session) return;
@@ -2008,7 +2141,7 @@ function renderStatus() {
 function blankSite(protocol = 'ftp') {
   return { id: uid(), name: '', protocol, host: '', port: 0, user: '', password: '', key_path: '', passphrase: '', active: false,
     remote_dir: '', local_dir: '', color: '', folder: '', notes: '', s3_region: '', s3_endpoint: '', s3_bucket: '', s3_path_style: false,
-    onedrive_client_id: protocol === 'onedrive' ? knownClientId() : '', onedrive_refresh_token: '', onedrive_account: '', sd_image: '' };
+    onedrive_client_id: protocol === 'onedrive' ? knownClientId() : '', onedrive_refresh_token: '', onedrive_account: '', sd_image: '', disk_image: '' };
 }
 
 /** A client id to start a new OneDrive site with: another site's, else the old global one. */
@@ -2029,7 +2162,7 @@ async function siteManager(selectId = null, mode = null) {
     const q = search.value.trim().toLowerCase();
     const groups = new Map();
     for (const s of sites) {
-      if (q && !`${s.name} ${s.host} ${s.user} ${s.s3_bucket} ${s.sd_image || ''} ${s.folder}`.toLowerCase().includes(q)) continue;
+      if (q && !`${s.name} ${s.host} ${s.user} ${s.s3_bucket} ${s.sd_image || ''} ${s.disk_image || ''} ${s.folder}`.toLowerCase().includes(q)) continue;
       const g = s.folder || '';
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(s);
@@ -2052,7 +2185,7 @@ async function siteManager(selectId = null, mode = null) {
     return h('label.field' + cls, h('span', label), el, note ? h('span.note', note) : null);
   }
   function inp(s, key, attrs = {}) {
-    const el = h('input.inp', { value: s[key] ?? '', spellcheck: 'false', ...attrs, on: { input: (e) => { s[key] = attrs.type === 'number' ? (+e.target.value || 0) : e.target.value; if (key === 'name' || key === 'host' || key === 'folder' || key === 'user' || key === 's3_bucket' || key === 'sd_image') drawList(); } } });
+    const el = h('input.inp', { value: s[key] ?? '', spellcheck: 'false', ...attrs, on: { input: (e) => { s[key] = attrs.type === 'number' ? (+e.target.value || 0) : e.target.value; if (key === 'name' || key === 'host' || key === 'folder' || key === 'user' || key === 's3_bucket' || key === 'sd_image' || key === 'disk_image') drawList(); } } });
     return el;
   }
   function chk(s, key, label) {
@@ -2136,8 +2269,31 @@ async function siteManager(selectId = null, mode = null) {
           t('A CSpect (vagy ZEsarUX) által használt FAT kép, pl. a CSpect mappájában a zxnext.sd.'), '.full'),
       ), h('div.note', icon('info'), t('Íráskor zárd be a CSpectet: ha közben fut, nem látja a változást, vagy a saját írásával felülírhatja azt. Az átnevezés másolás + törlés, mert a hdfmonkey nem tud átnevezni. A fájlok dátumát a hdfmonkey nem mutatja.')));
     }
+    if (p === 'cbm') {
+      const setImage = (f) => { s.disk_image = f; if (!s.name || s.name === t('Új oldal')) s.name = 'C64 – ' + baseName(f); drawForm(); drawList(); };
+      const browseImage = async () => {
+        try {
+          const f = await invoke('plugin:dialog|open', { options: { multiple: false, title: t('Commodore lemezkép'), filters: [{ name: t('Commodore lemezkép'), extensions: ['d64', 'd71', 'd81'] }, { name: t('Minden fájl'), extensions: ['*'] }] } });
+          if (f) setImage(Array.isArray(f) ? f[0] : f);
+        } catch (e) { toast(e, 'err'); }
+      };
+      const newImage = async () => {
+        try {
+          const dir = await invoke('plugin:dialog|open', { options: { directory: true, multiple: false, title: t('Hová kerüljön az új lemezkép?') } });
+          if (!dir) return;
+          const f = await newImageDlg(Array.isArray(dir) ? dir[0] : dir, localJoin);
+          if (f) setImage(f);
+        } catch (e) { toast(e, 'err'); }
+      };
+      rows.push(h('div.sm-grid',
+        field(t('Lemezkép fájl'), h('div.row', inp(s, 'disk_image', { placeholder: isWin() ? 'C:\\C64\\games.d64' : '~/C64/games.d64' }),
+          h('button.btn', { type: 'button', on: { click: browseImage } }, t('Tallózás…')),
+          h('button.btn', { type: 'button', on: { click: newImage } }, t('Új…'))),
+          t('.d64 (1541), .d71 (1571) vagy .d81 (1581) lemezkép, pl. a VICE-ban használt.'), '.full'),
+      ), h('div.note', icon('info'), t('Íráskor vedd ki a lemezt az emulátorból (VICE: Detach), különben az felülírhatja a változást. A lemezképeken nincsenek mappák; a fájltípus a kiterjesztés (.prg, .seq, .usr, .del). A könyvtár a jobb oldali panel helyi menüjéből szerkeszthető PETSCII-szerkesztővel.')));
+    }
     rows.push(h('div.sm-grid',
-      field(t('Távoli kezdőmappa'), inp(s, 'remote_dir', { placeholder: p === 's3' || p === 'onedrive' || p === 'nextsd' ? '/' : t('üres = a bejelentkezési mappa') })),
+      field(t('Távoli kezdőmappa'), inp(s, 'remote_dir', { placeholder: p === 's3' || p === 'onedrive' || p === 'nextsd' || p === 'cbm' ? '/' : t('üres = a bejelentkezési mappa') })),
       field(t('Helyi kezdőmappa'), h('div.row', inp(s, 'local_dir', { placeholder: t('üres = az utoljára használt') }), h('button.btn', { type: 'button', on: { click: browseLocal } }, t('Tallózás…')))),
       field(t('Fül színe'), colors, null, '.full'),
       field(t('Megjegyzés'), h('textarea.inp', { rows: 2, value: s.notes, on: { input: (e) => { s.notes = e.target.value; } } }), null, '.full'),
@@ -2562,13 +2718,15 @@ async function init() {
     const site = S.sites.find((s) => s.id === id);
     if (!site) continue;
     // connect right away only when no password has to be asked
-    const silent = site.password || site.protocol === 'onedrive' || site.protocol === 'sftp' || site.protocol === 'nextsd';
+    const silent = site.password || site.protocol === 'onedrive' || site.protocol === 'sftp' || site.protocol === 'nextsd' || site.protocol === 'cbm';
     openTab(site, { connect: !!silent });
   }
   if (S.tabs.length) S.active = 0;
   renderAll();
   aiUsageInit(() => renderStatus());
   startDonationTimer();
+  listen('open-files', () => takeOpenFiles());
+  takeOpenFiles();
   invoke('ui_ready').catch(() => {});
   // quiet update check a little after startup (Settings → Update)
   if (S.settings.update_check !== false) setTimeout(() => checkForAppUpdate({ silent: true }), 4000);

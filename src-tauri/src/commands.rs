@@ -114,6 +114,9 @@ fn mtime(md: &std::fs::Metadata) -> Option<i64> {
 #[tauri::command]
 pub async fn local_list(path: String, show_hidden: bool) -> Result<Vec<Entry>, String> {
     tokio::task::spawn_blocking(move || {
+        if let Some(img) = crate::cbm::image_root(&path) {
+            return crate::cbm::local_read(&img, |i| i.list());
+        }
         let mut out = vec![];
         for e in std::fs::read_dir(&path).map_err(|e| format!("{path}: {e}"))? {
             let Ok(e) = e else { continue };
@@ -142,12 +145,18 @@ pub async fn local_list(path: String, show_hidden: bool) -> Result<Vec<Entry>, S
 
 #[tauri::command]
 pub fn local_mkdir(path: String) -> Result<(), String> {
+    if crate::cbm::split_local(&path).is_some() {
+        return Err(crate::cbm::no_folders());
+    }
     std::fs::create_dir_all(&path).map_err(|e| format!("{path}: {e}"))
 }
 
 #[tauri::command]
 pub async fn local_remove(path: String) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
+        if let Some((img, name)) = crate::cbm::in_image(&path) {
+            return crate::cbm::local_change(&img, |i| i.remove(&name));
+        }
         let md = std::fs::symlink_metadata(&path).map_err(|e| format!("{path}: {e}"))?;
         if md.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) }.map_err(|e| format!("{path}: {e}"))
     })
@@ -157,6 +166,11 @@ pub async fn local_remove(path: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn local_rename(from: String, to: String) -> Result<(), String> {
+    match (crate::cbm::in_image(&from), crate::cbm::in_image(&to)) {
+        (Some((a, f)), Some((b, t))) if a == b => return crate::cbm::local_change(&a, |i| i.rename(&f, &t)),
+        (None, None) => {}
+        _ => return local_move_blocking(&from, &to),
+    }
     std::fs::rename(&from, &to).map_err(|e| e.to_string())
 }
 
@@ -170,6 +184,12 @@ pub struct Stat {
 
 #[tauri::command]
 pub fn local_stat(path: String) -> Stat {
+    if let Some((img, name)) = crate::cbm::in_image(&path) {
+        return match crate::cbm::local_size(&img, &name) {
+            Some(size) => Stat { exists: true, dir: false, size, mtime: None },
+            None => Stat { exists: false, dir: false, size: 0, mtime: None },
+        };
+    }
     match std::fs::metadata(&path) {
         Ok(md) => Stat { exists: true, dir: md.is_dir(), size: md.len(), mtime: mtime(&md) },
         Err(_) => Stat { exists: false, dir: false, size: 0, mtime: None },
@@ -180,6 +200,10 @@ pub fn local_stat(path: String) -> Stat {
 #[tauri::command]
 pub async fn local_walk(path: String) -> Result<Vec<WalkItem>, String> {
     tokio::task::spawn_blocking(move || {
+        if let Some(img) = crate::cbm::image_root(&path) {
+            let list = crate::cbm::local_read(&img, |i| i.list())?;
+            return Ok(list.into_iter().map(|e| WalkItem { rel: e.name, dir: false, size: e.size, mtime: None }).collect());
+        }
         let root = std::path::PathBuf::from(&path);
         let mut out = vec![];
         let mut stack = vec![root.clone()];
@@ -225,6 +249,11 @@ fn spawn(cmd: &mut Proc) -> Result<(), String> {
 /// Opens a file with its default application.
 #[tauri::command]
 pub fn open_path(path: String) -> Result<(), String> {
+    // a file in a disk image: opened through a temporary copy (e.g. a .prg in VICE)
+    let path = match crate::cbm::in_image(&path) {
+        Some(_) => extract_temp(&path)?,
+        None => path,
+    };
     #[cfg(windows)]
     return spawn(Proc::new("cmd").args(["/C", "start", ""]).arg(&path));
     #[cfg(target_os = "macos")]
@@ -236,6 +265,11 @@ pub fn open_path(path: String) -> Result<(), String> {
 /// Shows a file (selected) or folder in the system file manager.
 #[tauri::command]
 pub fn reveal_path(path: String) -> Result<(), String> {
+    // in a disk image: the image file is shown
+    let path = match crate::cbm::split_local(&path) {
+        Some((img, _)) => img.display().to_string(),
+        None => path,
+    };
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -307,6 +341,10 @@ pub async fn connect(state: State<'_, AppState>, site: Site, password: Option<St
             let (c, home) = crate::nextsd::NextSd::open(&site, &store.settings().hdfmonkey).await?;
             (Conn::NextSd(c), home)
         }
+        "cbm" => {
+            let (c, home) = crate::cbm::Cbm::open(&site.disk_image).await?;
+            (Conn::Cbm(c), home)
+        }
         p => return Err(format!("unknown protocol: {p}")),
     };
     if !site.remote_dir.trim().is_empty() {
@@ -351,6 +389,57 @@ pub async fn remote_rename(state: State<'_, AppState>, session: String, from: St
     state.conn(&session)?.rename(&from, &to, dir).await
 }
 
+fn cbm_of(conn: &Conn) -> Result<&crate::cbm::Cbm, String> {
+    match conn {
+        Conn::Cbm(c) => Ok(c),
+        _ => Err("not a Commodore disk image".into()),
+    }
+}
+
+/// The directory of a Commodore disk image, for the PETSCII editor.
+#[tauri::command]
+pub async fn cbm_dir_read(state: State<'_, AppState>, session: String) -> Result<crate::cbm::DirInfo, String> {
+    let conn = state.conn(&session)?;
+    cbm_of(&conn)?.dir_info().await
+}
+
+/// Saves the directory made in the editor; returns it as read back.
+#[tauri::command]
+pub async fn cbm_dir_write(state: State<'_, AppState>, session: String, dir: crate::cbm::DirInfo) -> Result<crate::cbm::DirInfo, String> {
+    let conn = state.conn(&session)?;
+    cbm_of(&conn)?.set_dir(dir).await
+}
+
+/// The directory of a local disk image (the local pane), for the PETSCII editor.
+#[tauri::command]
+pub async fn cbm_dir_read_path(path: String) -> Result<crate::cbm::DirInfo, String> {
+    tokio::task::spawn_blocking(move || {
+        let (img, _) = crate::cbm::split_local(&path).ok_or("not a disk image")?;
+        crate::cbm::local_read(&img, |i| i.dir_info())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn cbm_dir_write_path(path: String, dir: crate::cbm::DirInfo) -> Result<crate::cbm::DirInfo, String> {
+    tokio::task::spawn_blocking(move || {
+        let (img, _) = crate::cbm::split_local(&path).ok_or("not a disk image")?;
+        crate::cbm::local_change(&img, |i| {
+            i.set_dir(&dir)?;
+            i.dir_info()
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A new, empty disk image. `kind`: d64 | d71 | d81; `name` and `id` are PETSCII bytes.
+#[tauri::command]
+pub fn cbm_create(path: String, kind: String, name: Vec<u8>, id: Vec<u8>) -> Result<(), String> {
+    crate::cbm::create(&path, &kind, &name, &id)
+}
+
 /// One file transfer; progress arrives as `xfer` events with this `id`.
 /// `direction`: "down" (remote → local) or "up".
 #[tauri::command]
@@ -368,12 +457,32 @@ pub async fn transfer(
     let cancel = Arc::new(AtomicBool::new(false));
     state.cancels.lock().unwrap().insert(id.clone(), cancel.clone());
     let p = Progress::new(Some(app), id.clone(), size, cancel);
-    if direction == "down" {
+    if direction == "down" && crate::cbm::split_local(&local).is_none() {
         if let Some(dir) = std::path::Path::new(&local).parent() {
             let _ = std::fs::create_dir_all(dir);
         }
     }
-    let r = if direction == "down" { conn.download(&remote, &local, p.clone()).await } else { conn.upload(&local, &remote, p.clone()).await };
+    let r = match crate::cbm::in_image(&local) {
+        None => if direction == "down" { conn.download(&remote, &local, p.clone()).await } else { conn.upload(&local, &remote, p.clone()).await },
+        Some((img, name)) => {
+            let tmp = std::path::PathBuf::from(temp_dir()?).join(&name).display().to_string();
+            let r = if direction == "down" {
+                match conn.download(&remote, &tmp, p.clone()).await {
+                    Ok(()) => std::fs::read(&tmp).map_err(|e| e.to_string()).and_then(|b| crate::cbm::local_change(&img, |i| i.write_file(&name, &b))),
+                    Err(e) => Err(e),
+                }
+            } else {
+                match crate::cbm::local_read(&img, |i| i.read_file(&name)).and_then(|b| std::fs::write(&tmp, b).map_err(|e| e.to_string())) {
+                    Ok(()) => conn.upload(&tmp, &remote, p.clone()).await,
+                    Err(e) => Err(e),
+                }
+            };
+            if let Some(d) = std::path::Path::new(&tmp).parent() {
+                let _ = std::fs::remove_dir_all(d);
+            }
+            r
+        }
+    };
     p.emit(true);
     state.cancels.lock().unwrap().remove(&id);
     r.map(|_| p.done())
@@ -455,6 +564,8 @@ pub async fn clipboard_files() -> Result<Vec<String>, String> {
 #[tauri::command]
 pub async fn clipboard_set_files(paths: Vec<String>) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
+        // files in a disk image go to the clipboard as temporary copies
+        let paths = paths.into_iter().map(|p| if crate::cbm::in_image(&p).is_some() { extract_temp(&p) } else { Ok(p) }).collect::<Result<Vec<_>, _>>()?;
         let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
         cb.set().file_list(&paths).map_err(|e| e.to_string())
     })
@@ -462,8 +573,51 @@ pub async fn clipboard_set_files(paths: Vec<String>) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
+/// A file of a disk image copied to a fresh temporary folder, under its own name.
+fn extract_temp(path: &str) -> Result<String, String> {
+    let (img, name) = crate::cbm::in_image(path).ok_or("not in a disk image")?;
+    let bytes = crate::cbm::local_read(&img, |i| i.read_file(&name))?;
+    let dir = std::path::PathBuf::from(temp_dir()?);
+    let out = dir.join(&name);
+    std::fs::write(&out, bytes).map_err(|e| format!("{}: {e}", out.display()))?;
+    Ok(out.display().to_string())
+}
+
+/// Copies between a disk image and the file system (or two images): files only.
+fn copy_image_file(from: &str, to: &str) -> Result<(), String> {
+    let bytes = match crate::cbm::in_image(from) {
+        Some((img, name)) => crate::cbm::local_read(&img, |i| i.read_file(&name))?,
+        None => {
+            if std::path::Path::new(from).is_dir() {
+                return Err(crate::cbm::no_folders());
+            }
+            std::fs::read(from).map_err(|e| format!("{from}: {e}"))?
+        }
+    };
+    match crate::cbm::in_image(to) {
+        Some((img, name)) => crate::cbm::local_change(&img, |i| i.write_file(&name, &bytes)),
+        None => std::fs::write(to, bytes).map_err(|e| format!("{to}: {e}")),
+    }
+}
+
+fn remove_local(path: &str) -> Result<(), String> {
+    if let Some((img, name)) = crate::cbm::in_image(path) {
+        return crate::cbm::local_change(&img, |i| i.remove(&name));
+    }
+    let p = std::path::Path::new(path);
+    if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }.map_err(|e| format!("{path}: {e}"))
+}
+
+fn local_move_blocking(from: &str, to: &str) -> Result<(), String> {
+    copy_image_file(from, to)?;
+    remove_local(from)
+}
+
 /// Copies a local file or folder (with everything in it) to `to`.
 pub fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
+    if crate::cbm::in_image(&from.display().to_string()).is_some() || crate::cbm::in_image(&to.display().to_string()).is_some() {
+        return copy_image_file(&from.display().to_string(), &to.display().to_string());
+    }
     let md = std::fs::metadata(from).map_err(|e| format!("{}: {e}", from.display()))?;
     if !md.is_dir() {
         std::fs::copy(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
@@ -494,6 +648,9 @@ pub async fn local_copy(from: String, to: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn local_move(from: String, to: String) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
+        if crate::cbm::in_image(&from).is_some() || crate::cbm::in_image(&to).is_some() {
+            return local_move_blocking(&from, &to);
+        }
         if std::fs::rename(&from, &to).is_ok() {
             return Ok(());
         }
@@ -529,6 +686,43 @@ pub fn finish_splash(app: &AppHandle) {
     if let Some(s) = app.get_webview_window("splashscreen") {
         let _ = s.close();
     }
+}
+
+// ───────────────────────────── files opened from the system ─────────────────────────────
+
+/// Disk images given to FtpStar by the system (double-click, "Open with", the
+/// command line), waiting for the UI to take them.
+static OPEN_FILES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The arguments that are disk images (.d64 / .d71 / .d81) FtpStar can open.
+pub fn disk_images<I: IntoIterator<Item = String>>(args: I) -> Vec<String> {
+    args.into_iter()
+        .filter(|a| crate::cbm::Kind::parse(std::path::Path::new(a).extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default().as_str()).is_some())
+        .filter(|a| std::path::Path::new(a).is_file())
+        .collect()
+}
+
+/// Queues files for the UI and tells it (it may not be listening yet: it also
+/// asks with `take_open_files` when it starts).
+pub fn open_files(app: &AppHandle, paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    OPEN_FILES.lock().unwrap().extend(paths);
+    if let Some(w) = app.get_webview_window("main") {
+        use tauri::Emitter;
+        let _ = w.emit("open-files", ());
+        if SPLASH_DONE.load(Ordering::SeqCst) {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    }
+}
+
+#[tauri::command]
+pub fn take_open_files() -> Vec<String> {
+    std::mem::take(&mut *OPEN_FILES.lock().unwrap())
 }
 
 /// How long the splash screen stays on screen at least (as in GitStar).
