@@ -1,9 +1,11 @@
 mod ai;
+pub mod archive;
 pub mod cbm;
 mod claude_cli;
 pub mod commands;
 pub mod conn;
 pub mod ftp;
+pub mod local;
 pub mod nextsd;
 pub mod onedrive;
 pub mod s3;
@@ -94,6 +96,7 @@ pub fn run() {
             commands::local_remove,
             commands::local_rename,
             commands::local_copy,
+            commands::archive_extract,
             commands::local_move,
             commands::clipboard_set_files,
             commands::local_stat,

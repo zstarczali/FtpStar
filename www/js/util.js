@@ -600,6 +600,9 @@ function layoutTabs(el) {
     if (!hidden.length && ws[i] <= room) room -= ws[i];
     else { x.hidden = true; hidden.push(i); }
   });
+  // the overflow check can fire on a pixel of rounding while every tab fits:
+  // then there is nothing to list, and the button stays hidden
+  if (!hidden.length) { more.hidden = true; return; }
   more.querySelector('.n').textContent = String(hidden.length);
   more.title = t('További fülek: {0}', hidden.length);
   more.dataset.hidden = hidden.join(',');

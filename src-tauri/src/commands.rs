@@ -95,7 +95,7 @@ pub fn local_home(app: AppHandle) -> LocalHome {
     LocalHome { home, roots, sep: std::path::MAIN_SEPARATOR.to_string() }
 }
 
-fn hidden(name: &str, md: &std::fs::Metadata) -> bool {
+pub(crate) fn hidden(name: &str, md: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -107,13 +107,16 @@ fn hidden(name: &str, md: &std::fs::Metadata) -> bool {
     name.starts_with('.')
 }
 
-fn mtime(md: &std::fs::Metadata) -> Option<i64> {
+pub(crate) fn mtime(md: &std::fs::Metadata) -> Option<i64> {
     md.modified().ok()?.duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs() as i64)
 }
 
 #[tauri::command]
 pub async fn local_list(path: String, show_hidden: bool) -> Result<Vec<Entry>, String> {
     tokio::task::spawn_blocking(move || {
+        if let Some((arch, inner)) = crate::archive::split(&path) {
+            return crate::archive::list(&arch, &inner);
+        }
         if let Some(img) = crate::cbm::image_root(&path) {
             return crate::cbm::local_read(&img, |i| i.list());
         }
@@ -145,6 +148,9 @@ pub async fn local_list(path: String, show_hidden: bool) -> Result<Vec<Entry>, S
 
 #[tauri::command]
 pub fn local_mkdir(path: String) -> Result<(), String> {
+    if crate::archive::inside(&path) {
+        return Err(crate::archive::read_only());
+    }
     if crate::cbm::split_local(&path).is_some() {
         return Err(crate::cbm::no_folders());
     }
@@ -154,6 +160,9 @@ pub fn local_mkdir(path: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn local_remove(path: String) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
+        if crate::archive::split(&path).is_some_and(|(_, i)| !i.is_empty()) {
+            return Err(crate::archive::read_only());
+        }
         if let Some((img, name)) = crate::cbm::in_image(&path) {
             return crate::cbm::local_change(&img, |i| i.remove(&name));
         }
@@ -166,6 +175,9 @@ pub async fn local_remove(path: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn local_rename(from: String, to: String) -> Result<(), String> {
+    if crate::archive::split(&from).is_some_and(|(_, i)| !i.is_empty()) || crate::archive::inside(&to) {
+        return Err(crate::archive::read_only());
+    }
     match (crate::cbm::in_image(&from), crate::cbm::in_image(&to)) {
         (Some((a, f)), Some((b, t))) if a == b => return crate::cbm::local_change(&a, |i| i.rename(&f, &t)),
         (None, None) => {}
@@ -184,6 +196,10 @@ pub struct Stat {
 
 #[tauri::command]
 pub fn local_stat(path: String) -> Stat {
+    if let Some((arch, inner)) = crate::archive::split(&path).filter(|(_, i)| !i.is_empty()) {
+        let (exists, dir, size, mtime) = crate::archive::stat(&arch, &inner);
+        return Stat { exists, dir, size, mtime };
+    }
     if let Some((img, name)) = crate::cbm::in_image(&path) {
         return match crate::cbm::local_size(&img, &name) {
             Some(size) => Stat { exists: true, dir: false, size, mtime: None },
@@ -200,6 +216,9 @@ pub fn local_stat(path: String) -> Stat {
 #[tauri::command]
 pub async fn local_walk(path: String) -> Result<Vec<WalkItem>, String> {
     tokio::task::spawn_blocking(move || {
+        if let Some((arch, inner)) = crate::archive::split(&path) {
+            return crate::archive::walk(&arch, &inner);
+        }
         if let Some(img) = crate::cbm::image_root(&path) {
             let list = crate::cbm::local_read(&img, |i| i.list())?;
             return Ok(list.into_iter().map(|e| WalkItem { rel: e.name, dir: false, size: e.size, mtime: None }).collect());
@@ -250,9 +269,13 @@ fn spawn(cmd: &mut Proc) -> Result<(), String> {
 #[tauri::command]
 pub fn open_path(path: String) -> Result<(), String> {
     // a file in a disk image: opened through a temporary copy (e.g. a .prg in VICE)
-    let path = match crate::cbm::in_image(&path) {
-        Some(_) => extract_temp(&path)?,
-        None => path,
+    let path = if crate::archive::split(&path).is_some_and(|(_, i)| !i.is_empty()) {
+        crate::archive::extract_temp(&path)?
+    } else {
+        match crate::cbm::in_image(&path) {
+            Some(_) => extract_temp(&path)?,
+            None => path,
+        }
     };
     #[cfg(windows)]
     return spawn(Proc::new("cmd").args(["/C", "start", ""]).arg(&path));
@@ -345,10 +368,18 @@ pub async fn connect(state: State<'_, AppState>, site: Site, password: Option<St
             let (c, home) = crate::cbm::Cbm::open(&site.disk_image).await?;
             (Conn::Cbm(c), home)
         }
+        "local" => {
+            let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(|h| h.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into());
+            let (c, home) = crate::local::Local::open(state.store.clone(), &home);
+            (Conn::Local(c), home)
+        }
         p => return Err(format!("unknown protocol: {p}")),
     };
     if !site.remote_dir.trim().is_empty() {
         home = site.remote_dir.trim().to_string();
+        if site.protocol == "local" {
+            home = crate::local::pane_path(&home);
+        }
     }
     let id = format!("s{}", state.next.fetch_add(1, Ordering::Relaxed));
     state.sessions.lock().unwrap().insert(id.clone(), Arc::new(conn));
@@ -457,6 +488,26 @@ pub async fn transfer(
     let cancel = Arc::new(AtomicBool::new(false));
     state.cancels.lock().unwrap().insert(id.clone(), cancel.clone());
     let p = Progress::new(Some(app), id.clone(), size, cancel);
+    // a file in an archive: uploaded from a temporary copy; nothing is written into one
+    if crate::archive::split(&local).is_some_and(|(_, i)| !i.is_empty()) {
+        let r = if direction == "down" {
+            Err(crate::archive::read_only())
+        } else {
+            match tokio::task::spawn_blocking({ let l = local.clone(); move || crate::archive::extract_temp(&l) }).await.map_err(|e| e.to_string()).and_then(|r| r) {
+                Ok(tmp) => {
+                    let r = conn.upload(&tmp, &remote, p.clone()).await;
+                    if let Some(d) = std::path::Path::new(&tmp).parent() {
+                        let _ = std::fs::remove_dir_all(d);
+                    }
+                    r
+                }
+                Err(e) => Err(e),
+            }
+        };
+        p.emit(true);
+        state.cancels.lock().unwrap().remove(&id);
+        return r.map(|_| p.done());
+    }
     if direction == "down" && crate::cbm::split_local(&local).is_none() {
         if let Some(dir) = std::path::Path::new(&local).parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -491,6 +542,9 @@ pub async fn transfer(
 /// Thumbnail of a local image (data URL).
 #[tauri::command]
 pub async fn local_thumb(path: String, size: u32) -> Result<String, String> {
+    if crate::archive::inside(&path) {
+        return Err("in an archive".into());
+    }
     tokio::task::spawn_blocking(move || crate::thumb::make(std::path::Path::new(&path), size)).await.map_err(|e| e.to_string())?
 }
 
@@ -498,12 +552,16 @@ pub async fn local_thumb(path: String, size: u32) -> Result<String, String> {
 /// the site, path, size and date), then made like a local one.
 #[tauri::command]
 pub async fn remote_thumb(state: State<'_, AppState>, session: String, server: String, path: String, file_size: u64, mtime: i64, size: u32) -> Result<String, String> {
+    let conn = state.conn(&session)?;
+    if let Conn::Local(_) = &*conn {
+        let p = crate::local::native(&path).ok_or("not a file")?;
+        return tokio::task::spawn_blocking(move || crate::thumb::make(&p, size)).await.map_err(|e| e.to_string())?;
+    }
     if file_size > crate::thumb::MAX_REMOTE {
         return Err("too large".into());
     }
     let cached = crate::thumb::cache_file(&server, &path, file_size, mtime);
     if !cached.exists() {
-        let conn = state.conn(&session)?;
         if let Some(dir) = cached.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
@@ -639,6 +697,12 @@ pub fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> Result<(), Str
 
 #[tauri::command]
 pub async fn local_copy(from: String, to: String) -> Result<(), String> {
+    if crate::archive::inside(&to) {
+        return Err(crate::archive::read_only());
+    }
+    if let Some((arch, inner)) = crate::archive::split(&from).filter(|(_, i)| !i.is_empty()) {
+        return tokio::task::spawn_blocking(move || crate::archive::extract(&arch, &inner, std::path::Path::new(&to))).await.map_err(|e| e.to_string())?;
+    }
     tokio::task::spawn_blocking(move || copy_tree(std::path::Path::new(&from), std::path::Path::new(&to)))
         .await
         .map_err(|e| e.to_string())?
@@ -647,6 +711,9 @@ pub async fn local_copy(from: String, to: String) -> Result<(), String> {
 /// Moves a local file or folder; across drives it is copied, then removed.
 #[tauri::command]
 pub async fn local_move(from: String, to: String) -> Result<(), String> {
+    if crate::archive::split(&from).is_some_and(|(_, i)| !i.is_empty()) || crate::archive::inside(&to) {
+        return Err(crate::archive::read_only());
+    }
     tokio::task::spawn_blocking(move || {
         if crate::cbm::in_image(&from).is_some() || crate::cbm::in_image(&to).is_some() {
             return local_move_blocking(&from, &to);
@@ -816,4 +883,18 @@ pub async fn ai_test(provider: String, api_key: String, model: String) -> Result
     .await?;
     let first: String = text.lines().next().unwrap_or("").chars().take(80).collect();
     Ok(format!("{model} · {} ms · „{first}”", started.elapsed().as_millis()))
+}
+
+/// Unpacks a whole archive. `to`: the target folder; empty = a folder named
+/// after the archive next to it. Returns the folder.
+#[tauri::command]
+pub async fn archive_extract(path: String, to: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        let (arch, inner) = crate::archive::split(&path).ok_or("not an archive")?;
+        let dst = if to.is_empty() { crate::archive::default_folder(&arch) } else { std::path::PathBuf::from(&to) };
+        crate::archive::extract(&arch, &inner, &dst)?;
+        Ok(dst.display().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
