@@ -2,6 +2,7 @@
 
 use crate::cbm::Cbm;
 use crate::ftp::Ftp;
+use crate::local::Local;
 use crate::nextsd::NextSd;
 use crate::onedrive::OneDrive;
 use crate::s3::S3;
@@ -17,6 +18,7 @@ pub enum Conn {
     OneDrive(OneDrive),
     NextSd(NextSd),
     Cbm(Cbm),
+    Local(Local),
 }
 
 /// A file or folder found by `walk`, relative to the walked folder ("a/b.txt").
@@ -37,6 +39,7 @@ impl Conn {
             Conn::OneDrive(c) => c.list(path).await,
             Conn::NextSd(c) => c.list(path).await,
             Conn::Cbm(c) => c.list(path).await,
+            Conn::Local(c) => c.list(path).await,
         }
     }
 
@@ -48,6 +51,7 @@ impl Conn {
             Conn::OneDrive(c) => c.mkdir(path).await,
             Conn::NextSd(c) => c.mkdir(path).await,
             Conn::Cbm(c) => c.mkdir(path).await,
+            Conn::Local(c) => c.mkdir(path).await,
         }
     }
 
@@ -58,6 +62,7 @@ impl Conn {
             Conn::OneDrive(c) => return c.remove(path).await,
             Conn::NextSd(c) => return if dir { c.remove_dir(path).await } else { c.remove_file(path).await },
             Conn::Cbm(c) => return c.remove(path).await,
+            Conn::Local(c) => return c.remove(path).await,
             _ => {}
         }
         if !dir {
@@ -103,6 +108,7 @@ impl Conn {
             Conn::OneDrive(c) => c.rename(from, to).await,
             Conn::NextSd(c) => c.rename(from, to, dir).await,
             Conn::Cbm(c) => c.rename(from, to).await,
+            Conn::Local(c) => c.rename(from, to).await,
         }
     }
 
@@ -114,6 +120,7 @@ impl Conn {
             Conn::OneDrive(c) => c.download(remote, local, p).await,
             Conn::NextSd(c) => c.download(remote, local, p).await,
             Conn::Cbm(c) => c.download(remote, local, p).await,
+            Conn::Local(c) => c.download(remote, local, p).await,
         }
     }
 
@@ -125,6 +132,7 @@ impl Conn {
             Conn::OneDrive(c) => c.upload(local, remote, p).await,
             Conn::NextSd(c) => c.upload(local, remote, p).await,
             Conn::Cbm(c) => c.upload(local, remote, p).await,
+            Conn::Local(c) => c.upload(local, remote, p).await,
         }
     }
 

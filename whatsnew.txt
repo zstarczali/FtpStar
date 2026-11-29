@@ -1,6 +1,22 @@
 FtpStar - What's new
 ====================
 
+0.7.0
+-----
+- Two local panes: the new "Local" button (and the "Local folder" site
+  type) opens a tab with local files on the right side too, to copy,
+  move and compare between two folders of this computer. An unsaved
+  local tab is reopened at the next start with both of its folders.
+- Archives: .zip, .7z, .tar, .tar.gz and .tgz files open like a folder
+  in the local panes (read-only): browse the subfolders, open a file,
+  copy files out. "Extract to folder" and "Extract here" in the
+  context menu. Password-protected 7z files are not supported.
+- Disk images open like a folder in the right local pane as well.
+- "Copy path" in the context menu of every pane: one path per line for
+  several selected items, the folder's path without a selection.
+- Fix: the tab list button with "0" no longer appears when every tab
+  fits.
+
 0.6.1
 -----
 - Disk images: the new C64 switch of the pane lists the disk as a C64

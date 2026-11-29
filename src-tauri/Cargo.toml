@@ -1,6 +1,6 @@
 [package]
 name = "ftpstar"
-version = "0.6.1"
+version = "0.7.0"
 description = "FtpStar - FTP, SFTP, S3 and OneDrive client"
 edition = "2021"
 license = "MIT"
@@ -34,6 +34,10 @@ sha2 = "0.10"
 base64 = "0.22"
 urlencoding = "2"
 arboard = "3"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+tar = "0.4"
+flate2 = "1"
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["bzip2", "ppmd", "deflate", "util", "compress"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "ico"] }
 
 [profile.release]
