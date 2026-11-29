@@ -961,6 +961,7 @@ function openEntry(tab, side, name) {
   if (fsSide(tab, side) && isDiskImage(name) && !inImage(tab, side)) return navigate(tab, side, sideJoin(side, pane.path, name));
   if (side === 'local') invoke('open_path', { path: sideJoin(side, pane.path, name) }).catch((er) => toast(String(er), 'err'));
   else if (isLocalTab(tab)) invoke('open_path', { path: nativeOf(sideJoin(side, pane.path, name)) }).catch((er) => toast(String(er), 'err'));
+  else if (tab.session && isUltimate(tab) && ultRunOp(name)) ultRun(tab, { file: sideJoin(side, pane.path, name) }, name);
   else if (tab.session) { pane.sel = new Set([name]); pane.cursor = name; paintSelection(tab, side); editRemote(tab); }
 }
 
@@ -1111,6 +1112,25 @@ const ULT_RUN = [
   [/\.mod$/i, 'modplay', () => t('MOD lejátszása'), 'music'],
 ];
 
+/** How a file runs on the Ultimate: PRG, CRT, or a disk image (mount + LOAD + RUN). */
+const ultRunOp = (name) => (/\.prg$/i.test(name) ? 'run_prg' : /\.crt$/i.test(name) ? 'run_crt' : ULT_DISK.test(name) ? 'run_disk' : null);
+
+/** Runs a PRG, CRT or disk image (double-click on the Ultimate's files, or the menu). */
+async function ultRun(tab, src, name) {
+  const op = ultRunOp(name);
+  if (op !== 'run_disk') return ultCall(tab, { op, ...src }, t('Elküldve az Ultimate-nek: {0}', name));
+  // mount, reset, LOAD"*",8,1, RUN: it can take minutes, so no busy overlay
+  toast(t('{0}: csatolás, LOAD"*", majd RUN…', name), 'info');
+  try {
+    const r = await invoke('ultimate', { site: tab.site, req: { op, ...src } });
+    toast(r.dma ? t('{0} fut ({1} meghajtó, {2}); nem jött READY, ezért az első programja ({3}) DMA-val indult.', name, r.drive.toUpperCase(), r.bus, r.dma)
+      : r.run ? t('{0} fut ({1} meghajtó, {2}).', name, r.drive.toUpperCase(), r.bus) : t('{0} betöltve ({1} meghajtó, {2}); a RUN-t nem gépeltem be, mert nem jött READY (a program magától indult, vagy még tölt).', name, r.drive.toUpperCase(), r.bus), 'ok');
+  } catch (e) {
+    toast(t('Ultimate: {0}', friendly(e)), 'err');
+  }
+  await ultStatus(tab);
+}
+
 /** Product, firmware and the drives, for the menu; quietly empty when the REST API is off. */
 async function ultStatus(tab) {
   try { tab.ult = await invoke('ultimate', { site: tab.site, req: { op: 'status' } }); } catch { tab.ult = null; }
@@ -1153,6 +1173,7 @@ function ultimateItems(tab, side, one, full) {
   const via = remote ? '' : t(' (közvetlenül)');
   const items = [];
   if (file) {
+    if (ULT_DISK.test(file.name)) items.push({ label: t('Futtatás a C64-en (csatolás, LOAD, RUN)') + via, icon: 'play', action: () => ultRun(tab, src, file.name) });
     for (const [re, op, label, ic] of ULT_RUN) {
       if (re.test(file.name)) items.push({ label: label() + via, icon: ic, action: () => ultCall(tab, { op, ...src }, t('Elküldve az Ultimate-nek: {0}', file.name)) });
     }

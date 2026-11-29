@@ -1,6 +1,24 @@
 FtpStar - What's new
 ====================
 
+0.8.0
+-----
+- Commodore Ultimate (Ultimate 64, Ultimate II+ / II+L, Commodore 64
+  Ultimate) as a new site type: the files go over the device's FTP
+  server, the rest through its REST API (firmware 3.11+), with the
+  optional network password.
+- Run on the C64: double-click a .prg, .crt, .d64 or .d81 (also .d71,
+  .g64, .g71) on the Ultimate, or use the context menu. A disk image is
+  mounted on device 8 (switched on and to the right drive model when
+  needed), the C64 is reset and LOAD"*",8,1 and RUN are typed in. When a
+  cartridge's menu comes up instead of READY, the disk's first program
+  is started by DMA, with the disk staying mounted for the rest.
+- Also in the context menu: load a PRG without RUN, play a SID or MOD,
+  mount an image on drive A or B, eject a disk, C64 reset, the
+  Ultimate's menu and reboot.
+- A local file can be run or mounted on the Ultimate directly, without
+  uploading it first.
+
 0.7.0
 -----
 - Two local panes: the new "Local" button (and the "Local folder" site

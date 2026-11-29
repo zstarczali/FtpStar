@@ -534,4 +534,9 @@ const EN = {
   'Hálózati jelszó': 'Network password',
   'üres = nincs beállítva': 'empty = none set',
   'A fájlok az Ultimate FTP szerverén mennek (Network services → FTP File Service: Enabled), a futtatás, a lemezkép csatolása és a reset a REST API-n (Web Remote Control Service: Enabled, firmware 3.11 vagy újabb). A jobb oldali panel helyi menüjében: PRG futtatása, CRT indítása, SID/MOD lejátszása, D64/D71/D81 csatolása; a bal oldaliban ugyanez egy helyi fájllal, feltöltés nélkül.': "Files go over the Ultimate's FTP server (Network services → FTP File Service: Enabled); running, mounting disk images and reset over its REST API (Web Remote Control Service: Enabled, firmware 3.11 or newer). In the right pane's context menu: run a PRG, start a CRT, play a SID/MOD, mount a D64/D71/D81; in the left pane the same with a local file, without uploading it.",
+  '{0}: csatolás, LOAD"*", majd RUN…': '{0}: mounting, LOAD"*", then RUN…',
+  '{0} fut ({1} meghajtó, {2}).': '{0} is running (drive {1}, {2}).',
+  '{0} betöltve ({1} meghajtó, {2}); a RUN-t nem gépeltem be, mert nem jött READY (a program magától indult, vagy még tölt).': '{0} loaded (drive {1}, {2}); RUN was not typed as no READY came (the program started by itself, or is still loading).',
+  'Futtatás a C64-en (csatolás, LOAD, RUN)': 'Run on the C64 (mount, LOAD, RUN)',
+  '{0} fut ({1} meghajtó, {2}); nem jött READY, ezért az első programja ({3}) DMA-val indult.': '{0} is running (drive {1}, {2}); no READY came, so its first program ({3}) was started by DMA.',
 };
