@@ -1,6 +1,20 @@
 FtpStar - What's new
 ====================
 
+0.6.1
+-----
+- Disk images: the new C64 switch of the pane lists the disk as a C64
+  does (LOAD"$",8 and LIST): the header, blocks, "name" in quotes,
+  type, unclosed (*) and locked (<) marks, BLOCKS FREE., in directory
+  order, drawn with the C64 characters in the theme's colours. Every
+  file action works as in the normal list.
+- PETSCII editor: drawing tools (line, rectangle, rounded rectangle,
+  filled rectangle, fill), with the PETSCII line graphics or with the
+  selected character; the right button erases. Undo / Redo buttons
+  and 4x zoom. The C64 screen has clearly visible scroll bars.
+- Fix: after an undo the type, flags and block count of the selected
+  line could be changed on an outdated copy.
+
 0.6.0
 -----
 - Commodore disk images: .d64 (1541), .d71 (1571) and .d81 (1581),

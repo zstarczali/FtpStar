@@ -76,6 +76,7 @@ function blit(img, sc, cx, cy, fg, bg) {
       const on = !!(bits & (0x80 >> x)) !== !!rev;
       const c = on ? fg : bg;
       const i = ((cy * 8 + y) * W + cx * 8 + x) * 4;
+      if (!c) { img.data[i + 3] = 0; continue; } // no background colour: transparent
       img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255;
     }
   }
@@ -92,6 +93,92 @@ export function glyphCanvas(sc, fg = C64_FG, bg = C64_BG) {
   return c;
 }
 
+/**
+ * The PETSCII bytes of a file name as the file list shows it ("{a0}x--.del",
+ * "game~2.prg"): the reverse of the backend's host names. Letters become
+ * PETSCII letters, {xx} the byte xx; the type extension and the "~2" of
+ * duplicate names are dropped, the $A0 padding is not included.
+ */
+export function hostNameBytes(name) {
+  let s = name.replace(/\.(del|seq|prg|usr|rel|cbm)$/i, '').replace(/~\d+$/, '');
+  const out = [];
+  for (let i = 0; i < s.length; i++) {
+    const m = /^\{([0-9a-f]{2})\}/i.exec(s.slice(i));
+    if (m) { out.push(parseInt(m[1], 16)); i += 3; continue; }
+    const c = s.charCodeAt(i);
+    out.push(c >= 0x61 && c <= 0x7a ? c - 0x20 : c < 0x80 ? c : 0x2d);
+  }
+  while (out.length && out[out.length - 1] === PAD) out.pop();
+  return out.slice(0, 16);
+}
+
+/** A file name drawn with the C64 characters (8×8 pixels each, scaled up with CSS). */
+export function nameCanvas(bytes) {
+  const n = Math.max(1, bytes.length);
+  const c = document.createElement('canvas');
+  c.width = n * 8; c.height = 8;
+  c.className = 'petscii-name';
+  c.style.width = n * 16 + 'px';
+  c.style.height = '16px';
+  const x = c.getContext('2d');
+  const img = x.createImageData(n * 8, 8);
+  const fg = rgb(C64_FG), bg = rgb(C64_BG);
+  for (let i = 0; i < n; i++) {
+    const b = bytes[i] ?? 0x20;
+    let sc = screenCode(b);
+    if (sc < 0) sc = 0x3f | 0x80; // a control code: a reversed "?"
+    blit(img, sc, i, 0, fg, bg);
+  }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+
+/** Any CSS colour → [r, g, b]. */
+export function cssRgb(color) {
+  const x = document.createElement('canvas').getContext('2d');
+  x.fillStyle = '#000';
+  x.fillStyle = color;
+  const v = x.fillStyle; // "#rrggbb" or "rgba(r, g, b, a)"
+  if (v.startsWith('#')) return rgb(v);
+  return (v.match(/\d+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+}
+
+/**
+ * One line of cells ({b, rev}) drawn with the C64 characters. `colors`: {fg, bg}
+ * as [r, g, b]; bg null = transparent (the file list uses the theme's text colour).
+ */
+export function lineCanvas(cells, width = cells.length, colors = null) {
+  const n = Math.max(1, width);
+  const c = document.createElement('canvas');
+  c.width = n * 8; c.height = 8;
+  c.className = 'petscii-line';
+  c.style.width = n * 16 + 'px';
+  c.style.height = '16px';
+  const x = c.getContext('2d');
+  const img = x.createImageData(n * 8, 8);
+  const fg = colors ? colors.fg : rgb(C64_FG);
+  const bg = colors ? colors.bg : rgb(C64_BG);
+  for (let i = 0; i < n; i++) {
+    const cell = cells[i] || { b: 0x20 };
+    let sc = screenCode(cell.b);
+    if (sc < 0) sc = 0x3f | 0x80;
+    if (cell.rev) sc ^= 0x80;
+    blit(img, sc, i, 0, fg, bg);
+  }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+
+/** Text as cells (the "BLOCKS FREE." line). */
+export const textCells = (s) => [...s].map((ch) => ({ b: ch.charCodeAt(0) }));
+
+/** The 16 name bytes ($A0 padded) of a file name of the list (see hostNameBytes). */
+export function paddedName(bytes) {
+  const n = bytes.slice(0, 16);
+  while (n.length < 16) n.push(PAD);
+  return n;
+}
+
 // ── directory layout (as LIST prints it) ──
 
 const TYPE_NAMES = ['DEL', 'SEQ', 'PRG', 'USR', 'REL', 'CBM'];
@@ -102,7 +189,7 @@ const HEAD_ID_COL = 21;
 const ascii = (s) => [...s].map((c) => c.charCodeAt(0));
 
 /** Screen codes of one line: [{sc, rev, kind, i}] — kind: name | id | null. */
-function headerCells(d) {
+export function headerCells(d) {
   const cells = [];
   const put = (b, rev, kind = null, i = 0) => cells.push({ b, rev, kind, i });
   put(0x30, false); put(0x20, false);
@@ -113,7 +200,7 @@ function headerCells(d) {
   return cells;
 }
 
-function entryCells(e) {
+export function entryCells(e) {
   const cells = [];
   const put = (b, kind = null, i = 0) => cells.push({ b, rev: false, kind, i });
   const num = String(e.blocks);
@@ -147,15 +234,27 @@ export async function dirEditor(io, title, onSaved) {
   };
   let cur = { row: st.entries.length ? 1 : 0, col: NAME_COL }; // row 0 = header
   let pen = 0x40; // screen code
-  let mode = 'draw';
+  let mode = 'draw'; // draw | line | rect | round | box | fill | type
+  let boxChars = true; // lines and frames with the PETSCII line graphics (else with the selected character)
   const undo = [];
   const redo = [];
   const snap = () => JSON.stringify(st);
   const push = () => { undo.push(snap()); if (undo.length > 200) undo.shift(); redo.length = 0; };
-  const restore = (s) => { const o = JSON.parse(s); st.name = o.name; st.id = o.id; st.entries = o.entries; };
+  // new objects: the line tools at the bottom are rebuilt, so they edit these and not the old ones
+  const restore = (s) => { const o = JSON.parse(s); st.name = o.name; st.id = o.id; st.entries = o.entries; toolsKey = ''; };
+  /** Undo (back = true) or redo one step. */
+  function history(back) {
+    const from = back ? undo : redo;
+    const to = back ? redo : undo;
+    if (!from.length) return;
+    to.push(snap());
+    restore(from.pop());
+    cur.row = Math.min(cur.row, st.entries.length);
+    draw();
+  }
 
   let scale = 2;
-  try { scale = Math.max(2, Math.min(3, +localStorage.getItem('ftpstar.c64scale') || 2)); } catch {}
+  try { scale = Math.max(2, Math.min(4, +localStorage.getItem('ftpstar.c64scale') || 2)); } catch {}
   let PX = 8 * scale; // one character cell on screen, in CSS pixels
   const cv = h('canvas.c64-screen', { tabindex: '0' });
   const ctx = cv.getContext('2d');
@@ -251,6 +350,8 @@ export async function dirEditor(io, title, onSaved) {
     const e = entryAt(cur.row);
     const real = st.entries.filter((x) => !x.art).length;
     showWhere();
+    undoBtn.disabled = !undo.length;
+    redoBtn.disabled = !redo.length;
     info.replaceChildren(
       where,
       h('span', t('{0} / {1} bejegyzés', st.entries.length, d.max)),
@@ -320,28 +421,97 @@ export async function dirEditor(io, title, onSaved) {
     tg.arr[tg.i] = b;
   }
   cv.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  // ── drawing tools ──
+  // screen codes of the PETSCII line graphics used by the line and frame tools
+  const G = { h: 0x40, v: 0x5d, tl: 0x70, tr: 0x6e, bl: 0x6d, br: 0x7d, rtl: 0x55, rtr: 0x49, rbl: 0x4a, rbr: 0x4b, d1: 0x4d, d2: 0x4e };
+  /** Draws `tool` from cell a to cell b; cells outside the names / header are skipped. */
+  function shape(tool, a, b, byte) {
+    const erase = byte === PAD;
+    const put = (r, c, sc) => paintAt(r, c, erase ? PAD : boxChars && sc != null ? petscii(sc) : byte);
+    const r0 = Math.min(a.row, b.row), r1 = Math.max(a.row, b.row);
+    const c0 = Math.min(a.col, b.col), c1 = Math.max(a.col, b.col);
+    if (tool === 'box') { for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) put(r, c, null); return; }
+    if (tool === 'line') {
+      const dr = b.row - a.row, dc = b.col - a.col;
+      const n = Math.max(Math.abs(dr), Math.abs(dc));
+      const sc = !dr ? G.h : !dc ? G.v : Math.abs(dr) === Math.abs(dc) ? (dr * dc > 0 ? G.d1 : G.d2) : null;
+      for (let i = 0; i <= n; i++) put(a.row + Math.round((dr * i) / (n || 1)), a.col + Math.round((dc * i) / (n || 1)), sc);
+      return;
+    }
+    // frames: one line or column is just a line
+    if (r0 === r1) { for (let c = c0; c <= c1; c++) put(r0, c, G.h); return; }
+    if (c0 === c1) { for (let r = r0; r <= r1; r++) put(r, c0, G.v); return; }
+    const rd = tool === 'round';
+    for (let c = c0 + 1; c < c1; c++) { put(r0, c, G.h); put(r1, c, G.h); }
+    for (let r = r0 + 1; r < r1; r++) { put(r, c0, G.v); put(r, c1, G.v); }
+    put(r0, c0, rd ? G.rtl : G.tl); put(r0, c1, rd ? G.rtr : G.tr);
+    put(r1, c0, rd ? G.rbl : G.bl); put(r1, c1, rd ? G.rbr : G.br);
+  }
+  /** Fills the area of equal characters around a cell (4 directions, editable cells only). */
+  function floodFill(row, col, byte) {
+    const tg = target(row, col);
+    if (!tg) return;
+    const from = tg.arr[tg.i];
+    if (from === byte) return;
+    const seen = new Set();
+    const stack = [[row, col]];
+    while (stack.length) {
+      const [r, c] = stack.pop();
+      const k = r * COLS + c;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const x = target(r, c);
+      if (!x || x.arr[x.i] !== from) continue;
+      x.arr[x.i] = byte;
+      stack.push([r + 1, c], [r - 1, c], [r, c + 1], [r, c - 1]);
+    }
+  }
+
+  let drag = null; // a shape being drawn: {tool, start, base, byte}
   cv.addEventListener('mousedown', (ev) => {
     ev.preventDefault();
     cv.focus();
     const { row, col } = cellAt(ev);
     if (row > st.entries.length) return;
     cur = { row, col };
+    const byte = ev.button === 2 ? PAD : petscii(pen);
     if (mode === 'draw' && editable(row, col)) {
       push();
-      painting = ev.button === 2 ? PAD : petscii(pen);
+      painting = byte;
       paintAt(row, col, painting);
+    } else if (mode === 'fill' && editable(row, col)) {
+      push();
+      floodFill(row, col, byte);
+    } else if (['line', 'rect', 'round', 'box'].includes(mode)) {
+      push();
+      drag = { tool: mode, start: { row, col }, base: snap(), byte };
+      shape(mode, drag.start, cur, byte);
     }
     draw();
   });
   cv.addEventListener('mousemove', (ev) => {
-    if (painting == null) return;
     const { row, col } = cellAt(ev);
+    if (drag) {
+      const end = { row: Math.max(0, Math.min(st.entries.length, row)), col: Math.max(0, Math.min(COLS - 1, col)) };
+      if (end.row === cur.row && end.col === cur.col) return;
+      cur = end;
+      restore(drag.base);
+      shape(drag.tool, drag.start, cur, drag.byte);
+      draw();
+      return;
+    }
+    if (painting == null) return;
     if (!editable(row, col)) return;
     cur = { row, col };
     paintAt(row, col, painting);
     draw();
   });
-  const stopPaint = () => { painting = null; };
+  const stopPaint = () => {
+    painting = null;
+    // a shape that changed nothing leaves no undo step
+    if (drag && snap() === drag.base) undo.pop();
+    if (drag) { drag = null; draw(); }
+  };
   window.addEventListener('mouseup', stopPaint);
 
   function step(dc) {
@@ -357,14 +527,8 @@ export async function dirEditor(io, title, onSaved) {
   }
   cv.addEventListener('keydown', (ev) => {
     const mod = ev.ctrlKey || ev.metaKey;
-    if (mod && ev.key.toLowerCase() === 'z') {
-      ev.preventDefault();
-      const from = ev.shiftKey ? redo : undo;
-      const to = ev.shiftKey ? undo : redo;
-      if (from.length) { to.push(snap()); restore(from.pop()); cur.row = Math.min(cur.row, st.entries.length); draw(); }
-      return;
-    }
-    if (mod && ev.key.toLowerCase() === 'y') { ev.preventDefault(); if (redo.length) { undo.push(snap()); restore(redo.pop()); draw(); } return; }
+    if (mod && ev.key.toLowerCase() === 'z') { ev.preventDefault(); history(!ev.shiftKey); return; }
+    if (mod && ev.key.toLowerCase() === 'y') { ev.preventDefault(); history(false); return; }
     if (mod) return;
     const k = ev.key;
     if (k === 'ArrowLeft') { ev.preventDefault(); step(-1); draw(); return; }
@@ -386,14 +550,25 @@ export async function dirEditor(io, title, onSaved) {
   });
 
   const modeBtn = (m, ic, label, tip) => h('button.btn.sm' + (mode === m ? '.on' : ''), { type: 'button', title: tip, on: { click: () => { mode = m; modes.replaceChildren(...modeBtns()); cv.focus(); } } }, icon(ic), label);
+  const toolBtn = (m, ic, tip) => h('button.btn.sm.c64-tool' + (mode === m ? '.on' : ''), { type: 'button', title: tip, on: { click: () => { mode = m; modes.replaceChildren(...modeBtns()); cv.focus(); } } }, icon(ic));
   const modeBtns = () => [
     modeBtn('draw', 'edit', t('Rajzolás'), t('Bal gomb: a kiválasztott karakter rajzolása, jobb gomb: törlés. A billentyűzettel közben is lehet írni.')),
+    toolBtn('line', 'line', t('Vonal: húzással. Vízszintes ─, függőleges │, átlós ╲ ╱; jobb gomb: törlés')),
+    toolBtn('rect', 'rect', t('Téglalap: húzással (┌─┐); jobb gomb: törlés')),
+    toolBtn('round', 'rectRound', t('Lekerekített téglalap: húzással (╭─╮); jobb gomb: törlés')),
+    toolBtn('box', 'rectFill', t('Kitöltött téglalap a kiválasztott karakterrel: húzással; jobb gomb: törlés')),
+    toolBtn('fill', 'bucket', t('Kitöltés: az azonos karakterekből álló terület kitöltése a kiválasztott karakterrel; jobb gomb: törlés')),
     modeBtn('type', 'rename', t('Gépelés'), t('Kattintás: a kurzor áthelyezése, utána a billentyűzettel lehet írni.')),
+    h('label.chk.c64-boxchars', { title: t('Be: a vonal és a keretek PETSCII vonalgrafikával (─ │ ┌ ╭ …). Ki: a kiválasztott karakterrel.') },
+      h('input', { type: 'checkbox', checked: boxChars, on: { change: (ev) => { boxChars = ev.target.checked; cv.focus(); } } }), t('Keretkarakterek')),
   ];
   const modes = h('div.c64-modes', ...modeBtns());
-  const zoomBtns = () => [2, 3].map((z) => h('button.btn.sm' + (z === scale ? '.on' : ''), { type: 'button', title: t('Nagyítás: {0}×', z),
+  const zoomBtns = () => [2, 3, 4].map((z) => h('button.btn.sm' + (z === scale ? '.on' : ''), { type: 'button', title: t('Nagyítás: {0}×', z),
     on: { click: () => { const top = Math.round(view.scrollTop / PX), left = Math.round(view.scrollLeft / PX); scale = z; try { localStorage.setItem('ftpstar.c64scale', String(z)); } catch {} zoom.replaceChildren(...zoomBtns()); draw(); view.scrollTop = top * PX; view.scrollLeft = left * PX; showWhere(); cv.focus(); } } }, z + '×'));
   const zoom = h('div.c64-modes', ...zoomBtns());
+  const undoBtn = h('button.btn.sm', { type: 'button', title: t('Visszavonás (Ctrl+Z)'), on: { click: () => { history(true); cv.focus(); } } }, icon('undo'), t('Visszavonás'));
+  const redoBtn = h('button.btn.sm', { type: 'button', title: t('Újra (Ctrl+Y)'), on: { click: () => { history(false); cv.focus(); } } }, icon('redo'), t('Újra'));
+  const historyBtns = h('div.c64-modes', undoBtn, redoBtn);
   const penCode = h('span.c64-pencode');
 
   drawPalette();
@@ -401,7 +576,7 @@ export async function dirEditor(io, title, onSaved) {
 
   const body = h('div.c64-wrap', h('div.c64-editor',
     h('div.c64-left',
-      h('div.c64-top', modes, zoom, h('div.c64-help', t('Nyilak: mozgás · Backspace/Del: törlés · Insert: a kiválasztott karakter · Ctrl+Z / Ctrl+Y: visszavonás / újra'))),
+      h('div.c64-top', modes, historyBtns, zoom, h('div.c64-help', t('Nyilak: mozgás · Backspace/Del: törlés · Insert: a kiválasztott karakter · Ctrl+Z / Ctrl+Y: visszavonás / újra'))),
       h('div.c64-border', view)),
     h('div.c64-right',
       h('div.c64-penrow', penView, h('div', h('div', t('Kiválasztott karakter')), penCode)),

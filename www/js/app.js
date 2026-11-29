@@ -7,7 +7,7 @@ import {
   initUiState, uiGet, uiSet, splitter, debounce, markdown,
 } from './util.js';
 import { aiUsageInit, aiUsageItem } from './aiusage.js';
-import { dirEditor, dirIo, newImageDlg } from './petscii.js';
+import { dirEditor, dirIo, newImageDlg, hostNameBytes, nameCanvas, lineCanvas, headerCells, entryCells, textCells, paddedName, cssRgb } from './petscii.js';
 
 const listen = (ev, cb) => window.__TAURI__.event.listen(ev, cb);
 
@@ -42,6 +42,13 @@ export const PROTOS = {
 const isDiskImage = (name) => /\.(d64|d71|d81)$/i.test(name || '');
 /** The local pane shows the contents of a disk image (opened like a folder). */
 const inImage = (tab, side) => side === 'local' && !!tab && isDiskImage(tab.local.path);
+/** The pane shows the files of a Commodore disk image (left: opened like a folder; right: a disk image tab). */
+const diskPane = (tab, side) => inImage(tab, side) || (side === 'remote' && tab?.site.protocol === 'cbm' && !!tab.session);
+/** File names of disk images drawn with the C64 characters (the PETSCII button of the pane). */
+const petsciiNames = () => uiGet('fs.petscii') !== '0';
+/** The name of a row: PETSCII when it is switched on for a disk image, else the text. */
+const rowName = (tab, side, e) => (diskPane(tab, side) && petsciiNames() && !e.dir ? nameCanvas(hostNameBytes(e.name)) : e.name);
+
 /** The side whose disk image the directory editor works on: the focused one first. */
 function dirSide(tab) {
   if (!tab) return null;
@@ -333,7 +340,7 @@ async function listPane(tab, side, { keepSel = true } = {}) {
     pane.entries = entries;
     pane.disk = null;
     const diskIo = side === 'local' ? (isDiskImage(pane.path) ? dirIo.path(pane.path) : null) : tab.site.protocol === 'cbm' ? dirIo.session(tab.session) : null;
-    if (diskIo) diskIo.read().then((d) => { pane.disk = d; if (tab === cur()) renderFoot(tab, side); }).catch(() => {});
+    if (diskIo) diskIo.read().then((d) => { pane.disk = d; if (tab === cur()) { if (pane.c64) renderRows(tab, side); else renderFoot(tab, side); } }).catch(() => {});
     if (keepSel) { const names = new Set(entries.map((e) => e.name)); pane.sel = new Set([...pane.sel].filter((n) => names.has(n))); }
     else pane.sel.clear();
   } catch (e) {
@@ -378,6 +385,7 @@ function filterRe(f) {
 function visibleEntries(pane) {
   const re = filterRe(pane.filter);
   const list = re ? pane.entries.filter((e) => re.test(e.name)) : pane.entries.slice();
+  if (pane.c64) return list; // a disk image as the C64 lists it: in directory order
   const { key, asc } = pane.sort;
   const dir = asc ? 1 : -1;
   list.sort((a, b) => {
@@ -687,6 +695,9 @@ function renderPaneHead(tab, side) {
       remote ? statusDot(tab) : null, pane.loading ? icon('refresh', 'spin') : null, h('span.grow'),
       remote && !tab.session && tab.status !== 'connecting' ? h('button.btn.sm.primary', { on: { click: () => connectTab(tab) } }, icon('plug'), t('Kapcsolódás')) : null,
       h('div.fp-views',
+        diskPane(tab, side) ? h('button.icon-btn.petscii-btn' + (petsciiNames() ? '.on' : ''), {
+          title: t('PETSCII nevek: a fájlnevek a C64 karaktereivel (be / ki)'),
+          on: { click: () => { uiSet('fs.petscii', petsciiNames() ? '0' : '1'); for (const sd of ['local', 'remote']) if (diskPane(tab, sd)) renderPane(tab, sd); } } }, 'C64') : null,
         h('button.icon-btn', { title: t('Rendezés: {0} ({1})', SORTS.find(([k]) => k === pane.sort.key)?.[1]() || '', pane.sort.asc ? t('növekvő') : t('csökkenő')),
           on: { click: (e) => contextMenu(e, sortItems(tab, side)) } }, icon('sort')),
         VIEWS.map(([v, ic, label]) => h('button.icon-btn' + (pane.view === v ? '.on' : ''),
@@ -730,6 +741,9 @@ function renderRows(tab, side) {
     renderFoot(tab, side);
     return;
   }
+  pane.c64 = diskPane(tab, side) && petsciiNames();
+  pane.el.classList.toggle('c64', pane.c64);
+  if (pane.c64) { renderC64Rows(tab, side, body); return; }
   const list = visibleEntries(pane);
   const frag = document.createDocumentFragment();
   const parent = sideParent(side, pane.path);
@@ -751,20 +765,60 @@ function renderRows(tab, side) {
       const tile = h('div.frow.tile' + cls, { dataset: { name: e.name },
         title: `${e.name}${e.dir ? '' : '\n' + fmtSize(e.size)}${e.mtime ? '\n' + fmtDate(e.mtime, true) : ''}` },
         h('div.ti', icon(e.drive ? 'drive' : e.dir ? 'folder' : isImg ? 'image' : fileIcon(e.name)), img),
-        h('div.tn', e.name, e.link ? h('span.lnk', ' ↪') : null),
+        h('div.tn', rowName(tab, side, e), e.link ? h('span.lnk', ' ↪') : null),
         pane.view === 'large' ? h('div.tm', e.dir ? '' : fmtSize(e.size)) : null);
       if (img) { tile._want = () => wantThumb(tab, side, e, px, img); thumbObserver.observe(tile); }
       frag.append(tile);
       continue;
     }
     frag.append(h('div.frow' + cls, { dataset: { name: e.name } },
-      h('div.fc.c-name', icon(e.drive ? 'drive' : e.dir ? 'folder' : fileIcon(e.name)), h('span.n', e.name), e.link ? h('span.lnk', '↪') : null),
+      h('div.fc.c-name', { title: diskPane(tab, side) && petsciiNames() ? e.name : null }, icon(e.drive ? 'drive' : e.dir ? 'folder' : fileIcon(e.name)), h('span.n', rowName(tab, side, e)), e.link ? h('span.lnk', '↪') : null),
       h('div.fc.c-size', e.dir ? '' : fmtSize(e.size)),
       h('div.fc.c-mtime', e.mtime ? fmtDate(e.mtime, true) : ''),
       h('div.fc.c-perms', e.perms || '')));
   }
   if (!list.length && parent == null) frag.append(h('div.empty.small', pane.filter ? t('Nincs találat') : t('Üres mappa')));
   else if (!list.length) frag.append(h('div.empty.small', pane.filter ? t('Nincs találat') : t('Üres mappa')));
+  body.replaceChildren(frag);
+  body.querySelector('.frow.cur')?.scrollIntoView({ block: 'nearest' });
+  renderFoot(tab, side);
+}
+
+/**
+ * A disk image as LIST shows it on a C64: the header in reverse, a line per
+ * file (blocks, "name", type) in directory order, BLOCKS FREE. Drawn with the
+ * C64 characters in the theme's text colour on the pane's own background; the
+ * names and block counts come from the disk's directory.
+ */
+function renderC64Rows(tab, side, body) {
+  const pane = tab[side];
+  body.className = 'fp-body c64-list';
+  pane.el.classList.remove('tiles');
+  const d = pane.disk;
+  const list = visibleEntries(pane);
+  const colors = { fg: cssRgb(getComputedStyle(body).color), bg: null };
+  const line = (cells, width) => lineCanvas(cells, width, colors);
+  // the directory read with the listing: the same files in the same order
+  const dirOf = d && d.entries.length === pane.entries.length ? (e) => d.entries[pane.entries.indexOf(e)] : () => null;
+  const TYPES = ['DEL', 'SEQ', 'PRG', 'USR', 'REL', 'CBM'];
+  const frag = document.createDocumentFragment();
+  if (sideParent(side, pane.path) != null && side === 'local' && !pane.filter) {
+    frag.append(h('div.frow.up.c64-row', { dataset: { name: '..' }, title: t('Kilépés a lemezképből') }, line(textCells('..'))));
+  }
+  if (d) frag.append(h('div.c64-line', line(headerCells({ name: d.name, id: d.id }))));
+  for (const e of list) {
+    const di = dirOf(e);
+    const p = e.perms || '';
+    const ftype = di ? di.ftype : ((p.startsWith('*') ? 0 : 0x80) | (p.endsWith('<') ? 0x40 : 0) | Math.max(0, TYPES.indexOf(p.replace(/[*<]/g, ''))));
+    const blocks = di ? di.blocks : Math.ceil((e.size || 0) / 254);
+    const name = di ? di.name : paddedName(hostNameBytes(e.name));
+    const mark = compareMark(tab, side, e);
+    const cls = (pane.sel.has(e.name) ? '.sel' : '') + (pane.cursor === e.name ? '.cur' : '') + (mark ? '.cmp-' + mark : '') + (isCut(tab, side, e) ? '.cut' : '');
+    frag.append(h('div.frow.c64-row' + cls, { dataset: { name: e.name }, title: `${e.name} · ${fmtSize(e.size)}` },
+      line(entryCells({ blocks, ftype, name }), 28)));
+  }
+  if (!list.length && pane.filter) frag.append(h('div.empty.small', t('Nincs találat')));
+  if (d) frag.append(h('div.c64-line', line(textCells(`${d.free} BLOCKS FREE.`))));
   body.replaceChildren(frag);
   body.querySelector('.frow.cur')?.scrollIntoView({ block: 'nearest' });
   renderFoot(tab, side);
