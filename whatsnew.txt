@@ -1,6 +1,14 @@
 FtpStar - What's new
 ====================
 
+0.8.4
+-----
+- Upload from GitStar: the target folder is picked from the server's
+  own folders in a drop-down list (open a subfolder, go up, or make a
+  new folder), so a mistyped path cannot be given. FtpStar connects
+  as soon as the window opens; a remembered folder that is gone falls
+  back to the site's start folder.
+
 0.8.3
 -----
 - Upload from GitStar: files selected in GitStar (staged or changed)

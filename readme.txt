@@ -1,7 +1,7 @@
 FtpStar Installation Guide
 ==========================
 
-Version 0.8.3
+Version 0.8.4
 -------------
 On macOS the self-update installs the new version and restarts
 FtpStar, instead of only opening the downloaded .dmg.
