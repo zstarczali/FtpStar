@@ -977,10 +977,70 @@ async function uploadRequestDlg({ base, files }) {
   const siteSel = h('select.inp', sites.map((x) => h('option', { value: x.id }, `${x.name || x.host} · ${PROTOS[x.protocol]?.label || x.protocol}`)));
   siteSel.value = sites.some((x) => x.id === last.site) ? last.site : sites[0].id;
   const siteOf = () => sites.find((x) => x.id === siteSel.value);
-  const folder = h('input.inp', { value: last.site === siteSel.value && last.path ? last.path : siteOf()?.remote_dir || '/', spellcheck: 'false' });
-  siteSel.addEventListener('change', () => { folder.value = siteOf()?.remote_dir || '/'; });
   const keep = h('input', { type: 'checkbox', checked: last.keep !== false });
   const shown = rels.slice(0, 12).join('\n') + (rels.length > 12 ? `\n… (+${rels.length - 12})` : '');
+
+  // the target folder is picked from the server's real folders (no typed path that may not exist):
+  // the list holds the folder itself, its parent and its subfolders, and "new folder…"
+  const folderSel = h('select.inp', { disabled: true });
+  const folderNote = h('div.desc', { style: { marginTop: '4px' } });
+  let tab = null, dir = null, primary = null, gen = 0;
+  const upParent = (p) => { const x = p.replace(/\/+$/, ''); const i = x.lastIndexOf('/'); return i <= 0 ? '/' : x.slice(0, i); };
+  const setReady = (ok) => { if (primary) primary.disabled = !ok; folderSel.disabled = !ok; };
+  async function show(path) {
+    const my = ++gen;
+    setReady(false);
+    folderNote.textContent = t('Mappák betöltése…');
+    let entries;
+    try { entries = await invoke('remote_list', { session: tab.session, path }); }
+    catch (e) { if (my === gen) folderNote.textContent = friendly(e); return false; }
+    if (my !== gen) return false;
+    dir = path;
+    const subs = entries.filter((x) => x.dir && x.name !== '.' && x.name !== '..').map((x) => x.name).sort((a, b) => a.localeCompare(b));
+    folderSel.replaceChildren(
+      h('option', { value: '=' }, path),
+      path !== '/' ? h('option', { value: '..' }, '↑ ' + t('Szülőmappa') + ' (' + upParent(path) + ')') : null,
+      ...subs.map((n) => h('option', { value: '/' + n }, '› ' + n)),
+      h('option', { value: '+' }, '+ ' + t('Új mappa…')),
+    );
+    folderSel.value = '=';
+    folderNote.textContent = subs.length ? t('{0} almappa – válassz egyet a belépéshez.', subs.length) : t('Nincs almappa.');
+    setReady(true);
+    return true;
+  }
+  folderSel.addEventListener('change', async () => {
+    const v = folderSel.value;
+    folderSel.value = '=';
+    if (v === '..') return show(upParent(dir));
+    if (v.startsWith('/')) return show(remoteJoin(dir, v.slice(1)));
+    if (v === '+') {
+      const r = await formDlg(t('Új mappa'), [{ name: 'name', label: t('Név'), value: '' }], t('Létrehozás'));
+      const name = r?.name?.trim();
+      if (!name || /[\\/]/.test(name)) return;
+      const p = remoteJoin(dir, name);
+      try { await invoke('remote_mkdir', { session: tab.session, path: p }); } catch (e) { toast(friendly(e), 'err'); return; }
+      show(p);
+    }
+  });
+  // connects to the chosen site (its tab, opened if needed), then lists the remembered folder
+  async function pickSite() {
+    const my = ++gen;
+    setReady(false);
+    folderSel.replaceChildren();
+    const site = siteOf();
+    folderNote.textContent = t('Kapcsolódás: {0}…', site.name || site.host);
+    let tb = S.tabs.find((x) => x.site.id === site.id);
+    if (!tb) tb = openTab(site, { connect: false });
+    if (!tb.session) await connectTab(tb);
+    while (tb.status === 'connecting') await new Promise((r) => setTimeout(r, 150));
+    if (my !== gen) return;
+    if (!tb.session) { folderNote.textContent = tb.error || t('Nem sikerült kapcsolódni.'); return; }
+    tab = tb;
+    const want = last.site === site.id && last.path ? last.path : site.remote_dir || '/';
+    if (!(await show(want)) && my + 1 === gen && want !== '/') await show(site.remote_dir && site.remote_dir !== want ? site.remote_dir : '/');
+  }
+  siteSel.addEventListener('change', pickSite);
+
   const ok = await modal({
     title: t('Feltöltés ({0} fájl)', files.length),
     wide: true,
@@ -988,22 +1048,19 @@ async function uploadRequestDlg({ base, files }) {
       h('div.desc', t('A(z) {0} mappából:', base)),
       h('pre.upload-list', shown),
       h('label.field', h('span', t('Oldal')), siteSel),
-      h('label.field', { style: { marginTop: '10px' } }, h('span', t('Célmappa a szerveren')), folder),
+      h('label.field', { style: { marginTop: '10px' } }, h('span', t('Célmappa a szerveren')), folderSel),
+      folderNote,
       h('label.chk', { style: { marginTop: '10px' } }, keep, t('A mappaszerkezet megtartása')),
     ),
     buttons: [{ label: t('Mégse'), value: false }, { label: t('Feltöltés'), value: true, primary: true }],
+    onOpen: (m) => { primary = m.querySelector('.modal-f .primary'); setReady(false); pickSite(); },
   });
-  if (!ok) return;
+  gen++;
+  if (!ok || !tab?.session || dir == null) return;
   const site = siteOf();
-  const dir = folder.value.trim() || '/';
   uiSet(key, JSON.stringify({ site: site.id, path: dir, keep: keep.checked }));
-
-  let tab = S.tabs.find((x) => x.site.id === site.id);
-  if (!tab) tab = openTab(site, { connect: false });
   S.active = S.tabs.indexOf(tab);
   renderAll();
-  if (!tab.session) await connectTab(tab);
-  if (!tab.session) return; // the connection error is shown by connectTab
 
   // one transfer per target folder; the folders are made first (an error = it exists)
   const groups = new Map();
