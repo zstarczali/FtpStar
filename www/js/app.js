@@ -1090,7 +1090,7 @@ function paneMenu(e, tab, side) {
     remote && one && isServer(tab.site.protocol) ? { label: t('URL másolása'), icon: 'link', action: () => navigator.clipboard.writeText(siteUrl(tab.site, full)) } : null,
     { label: sel.length > 1 ? t('Útvonalak másolása ({0})', sel.length) : sel.length ? t('Útvonal másolása') : t('A mappa útvonalának másolása'), icon: 'copy', disabled: !pane.path && !sel.length,
       action: () => copyPaths(tab, side, sel.length ? sel.map((x) => sideJoin(side, pane.path, x.name)) : [pane.path]) },
-    !remote && pane.path ? { label: t('Megjelenítés a Fájlkezelőben'), icon: 'folder', action: () => invoke('reveal_path', { path: full }).catch((er) => toast(er, 'err')) } : null,
+    fsSide(tab, side) && pane.path ? { label: t('Megjelenítés a Fájlkezelőben'), icon: 'folder', action: () => invoke('reveal_path', { path: fsPath(side, full) }).catch((er) => toast(er, 'err')) } : null,
     { label: t('Frissítés'), icon: 'refresh', key: 'Ctrl+R', action: () => listPane(tab, side) },
     '-',
     ...VIEWS.map(([v, ic, label]) => ({ label: label() + (pane.view === v ? '  ✓' : ''), icon: ic, action: () => setView(tab, side, v) })),
@@ -1616,7 +1616,7 @@ async function infoDlg(tab, side) {
     h('b', one ? one.name : t('{0} elem', sel.length)));
   const buttons = [
     { label: t('Útvonal másolása'), value: () => { navigator.clipboard.writeText(fsSide(tab, side) ? fsPath(side, full) : full); return null; } },
-    !remote && pane.path ? { label: t('Megjelenítés a Fájlkezelőben'), value: () => { invoke('reveal_path', { path: full }).catch((er) => toast(er, 'err')); return null; } } : null,
+    fsSide(tab, side) && pane.path ? { label: t('Megjelenítés a Fájlkezelőben'), value: () => { invoke('reveal_path', { path: fsPath(side, full) }).catch((er) => toast(er, 'err')); return null; } } : null,
     { label: t('Bezárás'), value: null, primary: true },
   ].filter(Boolean);
   await modal({ title: t('Tulajdonságok'), body: h('div', head, preview, info), buttons });
