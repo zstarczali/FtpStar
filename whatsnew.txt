@@ -1,6 +1,15 @@
 FtpStar - What's new
 ====================
 
+0.8.2
+-----
+- AI analysis: a running request can be stopped (Stop button, or Esc
+  while it runs; closing the panel stops it too). The request is
+  really dropped: the HTTP request is cancelled and the Claude CLI
+  process is ended.
+- "Show in file manager" also in the right pane of a local tab (and
+  in its Properties window).
+
 0.8.1
 -----
 - Fix (macOS): connections to devices on the local network (an

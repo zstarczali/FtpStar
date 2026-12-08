@@ -131,6 +131,7 @@ pub fn run() {
             commands::set_ui_language,
             commands::ai_folder,
             commands::ai_test,
+            commands::ai_cancel,
             usage::ai_usage,
             usage::ai_usage_reset,
             update::check_for_update,

@@ -222,6 +222,7 @@ const EN = {
   'Befejezettek törlése': 'Clear finished',
   'Elrejtés': 'Hide',
   'Leállítás': 'Stop',
+  'Leállítva.': 'Stopped.',
   'vár': 'waiting',
   'indul…': 'starting…',
   'kész': 'done',

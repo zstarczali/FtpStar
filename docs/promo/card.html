@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FtpStar promo card</title>
+<style>
+@font-face { font-family: "C64"; src: url("C64_Pro_Mono-STYLE.woff2") format("woff2"); }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1080px; overflow: hidden; }
+body {
+  font-family: "Inter", "Helvetica Neue", Arial, sans-serif; color: #fff;
+  background:
+    radial-gradient(circle at 15% 0%, rgba(224, 93, 68, .35), transparent 45%),
+    radial-gradient(circle at 100% 100%, rgba(76, 141, 255, .35), transparent 50%),
+    linear-gradient(160deg, #15122b, #0b0a18);
+  position: relative;
+}
+body.wide { width: 1200px; height: 630px; }
+.rb { position: absolute; left: 0; right: 0; top: 0; height: 8px;
+  background: linear-gradient(90deg, #d7262b 0 20%, #f08a1c 20% 40%, #f6d321 40% 60%, #2f9e4a 60% 80%, #2456a8 80% 100%); }
+.head { display: flex; align-items: center; gap: 18px; padding: 46px 56px 0; }
+.head img { width: 64px; height: 64px; }
+.brand { font-size: 30px; font-weight: 800; letter-spacing: 1px; }
+.brand small { display: block; font-size: 15px; font-weight: 500; color: #b9b6d8; letter-spacing: .5px; }
+.tag { margin-left: auto; font-family: "C64", monospace; font-size: 14px; color: #f6d321; border: 2px solid #f6d321; padding: 6px 10px; }
+h1 { font-size: 54px; line-height: 1.05; font-weight: 900; padding: 30px 56px 0; letter-spacing: -.5px; }
+h1 em { font-style: normal; background: linear-gradient(90deg, #ff8a5c, #f6d321); -webkit-background-clip: text; background-clip: text; color: transparent; }
+p.sub { font-size: 24px; line-height: 1.35; color: #d6d3f0; padding: 16px 56px 0; max-width: 1000px; }
+.shot { position: absolute; left: 56px; right: 56px; bottom: 56px; border-radius: 12px; overflow: hidden;
+  border: 1px solid rgba(255,255,255,.18); box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 0 6px rgba(255,255,255,.04); }
+.shot .bar { height: 30px; background: #24213d; display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+.shot .bar i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; } .shot .bar i:nth-child(2) { background: #febc2e; } .shot .bar i:nth-child(3) { background: #28c840; }
+.shot .bar span { margin-left: 10px; font-size: 13px; color: #a7a3c7; }
+.shot img { display: block; width: 100%; }
+.chips { display: flex; gap: 10px; flex-wrap: wrap; padding: 18px 56px 0; }
+.chips b { font-size: 16px; font-weight: 700; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.18); }
+/* wide cover */
+body.wide .head { padding: 34px 44px 0; }
+body.wide h1 { font-size: 46px; padding: 20px 44px 0; max-width: 560px; }
+body.wide p.sub { font-size: 20px; padding: 12px 44px 0; max-width: 540px; }
+body.wide .chips { padding: 16px 44px 0; max-width: 560px; }
+body.wide .chips b { font-size: 14px; }
+body.wide .shot { left: auto; right: -140px; top: 150px; bottom: auto; width: 760px; transform: perspective(1400px) rotateY(-14deg); }
+body.wide .shot2 { right: 180px; top: 330px; width: 520px; transform: perspective(1400px) rotateY(-10deg); z-index: 2; }
+</style>
+</head>
+<body>
+<div class="rb"></div>
+<div class="head">
+  <img src="icon.svg" alt="">
+  <div class="brand">FtpStar<small>free &amp; open source · Windows · macOS · Linux</small></div>
+  <div class="tag" id="tag"></div>
+</div>
+<h1 id="h1"></h1>
+<p class="sub" id="sub"></p>
+<div class="chips" id="chips"></div>
+<div class="shot" id="shot"><div class="bar"><i></i><i></i><i></i><span>FtpStar 0.8.1</span></div><img id="img" alt=""></div>
+<div class="shot shot2" id="shot2" hidden><div class="bar"><i></i><i></i><i></i><span>FtpStar 0.8.1</span></div><img id="img2" alt=""></div>
+<script>
+const CARDS = {
+  cover: {
+    wide: true, tag: 'MORE THAN FTP',
+    h1: 'Not just an FTP client. <em>A file manager for your retro machines.</em>',
+    sub: 'Copy, run and organise C64 and ZX Spectrum Next software &mdash; the same two-pane app that also does FTP, SFTP, S3 and OneDrive.',
+    chips: ['Ultimate 64 / C64U', 'D64 · D71 · D81', 'PETSCII editor', 'Next SD card'],
+    img: 'shots/ultimate.png', img2: 'shots/d64.png',
+  },
+  ultimate: {
+    tag: 'C64 ULTIMATE', img: 'shots/ultimate.png',
+    h1: 'Run it on the <em>real C64</em> in one click.',
+    sub: 'Connect to your Ultimate 64, Ultimate II+ or Commodore 64 Ultimate: run a PRG, start a CRT, play a SID, mount a D64 on drive A or B, reset the C64.',
+  },
+  d64: {
+    tag: 'D64 · D71 · D81', img: 'shots/d64.png',
+    h1: 'Disk images open <em>like a folder.</em>',
+    sub: 'Browse a D64, D71 or D81 exactly as LOAD"$",8 lists it, copy files in and out, rename, delete and see the free blocks. No extra tools needed.',
+  },
+  petscii: {
+    tag: 'DIRECTORY ART', img: 'shots/petscii.png',
+    h1: 'Draw your disk&rsquo;s <em>directory in PETSCII.</em>',
+    sub: 'A pixel-exact PETSCII editor for the directory: separator lines, art, file order, types, disk name and ID &mdash; then save it straight to the disk.',
+  },
+  next: {
+    tag: 'ZX SPECTRUM NEXT', img: 'shots/next-sd.png',
+    h1: 'Your Next&rsquo;s <em>SD card image,</em> drag and drop.',
+    sub: 'Open the zxnext.sd of CSpect or ZEsarUX and copy .nex, .tap and music files onto it with a transfer queue &mdash; new folders, rename and delete too.',
+  },
+};
+const c = CARDS[new URLSearchParams(location.search).get('card') || 'cover'];
+if (c.wide) document.body.classList.add('wide');
+document.getElementById('tag').textContent = c.tag;
+document.getElementById('h1').innerHTML = c.h1;
+document.getElementById('sub').innerHTML = c.sub;
+document.getElementById('chips').innerHTML = (c.chips || []).map((x) => `<b>${x}</b>`).join('');
+document.getElementById('img').src = c.img;
+if (c.img2) { document.getElementById('shot2').hidden = false; document.getElementById('img2').src = c.img2; }
+</script>
+</body>
+</html>

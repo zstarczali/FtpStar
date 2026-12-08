@@ -5,7 +5,7 @@
 
 use crate::settings::tr;
 use serde_json::Value;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -85,8 +85,18 @@ fn command(exe: &Path) -> Command {
     cmd
 }
 
+/// Kills the CLI; on Windows with its children, since an npm shim runs it under cmd.exe.
+fn kill_tree(child: &mut std::process::Child) {
+    #[cfg(windows)]
+    {
+        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).creation_flags(CREATE_NO_WINDOW).status();
+    }
+    let _ = child.kill();
+}
+
 /// Runs one prompt through `claude -p` and returns the answer text. Blocking.
-pub fn complete(custom_path: &str, model: &str, effort: Option<&str>, system: &str, user: &str) -> Result<String, String> {
+/// `gen`: the AI cancel generation at the start; when it changes, the process is killed.
+pub fn complete(custom_path: &str, model: &str, effort: Option<&str>, system: &str, user: &str, gen: u64) -> Result<String, String> {
     let exe = find(custom_path)?;
     // the system prompt goes in a file: no quoting or command-line length issues
     let dir = std::env::temp_dir();
@@ -117,9 +127,29 @@ pub fn complete(custom_path: &str, model: &str, effort: Option<&str>, system: &s
         let writer = std::thread::spawn(move || {
             let _ = stdin.write_all(input.as_bytes());
         });
-        let out = child.wait_with_output().map_err(|e| e.to_string())?;
+        let read = |r: Option<Box<dyn Read + Send>>| std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut r) = r {
+                let _ = r.read_to_end(&mut buf);
+            }
+            buf
+        });
+        let out_t = read(child.stdout.take().map(|x| Box::new(x) as Box<dyn Read + Send>));
+        let err_t = read(child.stderr.take().map(|x| Box::new(x) as Box<dyn Read + Send>));
+        let status = loop {
+            if let Some(st) = child.try_wait().map_err(|e| e.to_string())? {
+                break st;
+            }
+            if crate::ai::cancel_gen() != gen {
+                kill_tree(&mut child);
+                let _ = child.wait();
+                let _ = writer.join();
+                return Err(crate::ai::cancelled_msg());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        };
         let _ = writer.join();
-        Ok::<_, String>(out)
+        Ok::<_, String>(std::process::Output { status, stdout: out_t.join().unwrap_or_default(), stderr: err_t.join().unwrap_or_default() })
     })();
     let _ = std::fs::remove_file(&sys_file);
     let out = result?;
@@ -162,12 +192,12 @@ mod tests {
     #[test]
     #[ignore]
     fn real_cli_round_trip() {
-        let ok = super::complete("", "claude-haiku-5-5", Some("low"), "Answer with exactly: OK", "Connection test.");
+        let ok = super::complete("", "claude-haiku-5-5", Some("low"), "Answer with exactly: OK", "Connection test.", crate::ai::cancel_gen());
         assert_eq!(ok.as_deref().map(str::trim), Ok("OK"), "{ok:?}");
-        let bad = super::complete("", "nonexistent-model-x", None, "x", "x");
+        let bad = super::complete("", "nonexistent-model-x", None, "x", "x", crate::ai::cancel_gen());
         eprintln!("bad model -> {bad:?}");
         assert!(bad.is_err());
-        let nopath = super::complete("C:/nope/claude.exe", "claude-haiku-5-5", None, "x", "x");
+        let nopath = super::complete("C:/nope/claude.exe", "claude-haiku-5-5", None, "x", "x", crate::ai::cancel_gen());
         eprintln!("bad path -> {nopath:?}");
         assert!(nopath.is_err());
     }
