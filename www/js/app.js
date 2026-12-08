@@ -1775,10 +1775,16 @@ function aiPanel(title, run, presets = [], actions = () => []) {
   const input = h('textarea.inp.ai-ask', { rows: 2, placeholder: t('Kérdezz a két mappáról… (Enter: küldés, Shift+Enter: új sor)') });
   const send = h('button.btn.sm.ai', { on: { click: () => ask(input.value.trim()) } }, icon('sparkle'), t('Küldés'));
   let busyNow = false;
+  let stopped = false;
+  const stopBtn = h('button.btn.sm', { style: { display: 'none' }, on: { click: () => stop() } }, icon('stop'), t('Leállítás'));
+  // the request is dropped in the backend; its answer (or error) is not shown
+  const stop = () => { if (!busyNow) return; stopped = true; invoke('ai_cancel').catch(() => {}); };
   const ask = async (q) => {
     if (busyNow) return;
     busyNow = true;
-    send.disabled = true;
+    stopped = false;
+    send.style.display = 'none';
+    stopBtn.style.display = '';
     if (q) body.append(h('div.ai-q', q));
     input.value = '';
     const wait = h('div.ai-thinking', icon('sparkle', 'spin'), t('Az AI dolgozik…'));
@@ -1786,6 +1792,7 @@ function aiPanel(title, run, presets = [], actions = () => []) {
     wait.scrollIntoView({ block: 'end' });
     try {
       const res = await run(q || null, history.slice());
+      if (stopped) { wait.replaceWith(h('div.ai-q', t('Leállítva.'))); return; }
       wait.remove();
       history.push({ q: q || '', a: res.text });
       const out = h('div.ai-ans', { html: markdown(res.text) });
@@ -1801,21 +1808,21 @@ function aiPanel(title, run, presets = [], actions = () => []) {
       if (res.truncated) body.append(h('div.ai-q', t('Megjegyzés: a jelentés túl nagy volt, csak az eleje került elemzésre.')));
       out.scrollIntoView({ block: 'start' });
     } catch (e) {
-      wait.replaceWith(h('div', { style: { color: 'var(--danger)' } }, friendly(e)));
-    } finally { busyNow = false; send.disabled = false; input.focus(); }
+      wait.replaceWith(stopped ? h('div.ai-q', t('Leállítva.')) : h('div', { style: { color: 'var(--danger)' } }, friendly(e)));
+    } finally { busyNow = false; send.style.display = ''; stopBtn.style.display = 'none'; input.focus(); }
   };
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(input.value.trim()); }
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); panel.remove(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (busyNow) stop(); else panel.remove(); }
   });
   const panel = h('div.ai-panel',
     h('div.pane-h', h('span.spark', icon('sparkle')), title, h('span.sub', ` · ${aiModel() || aiProviderName()}`), h('span.grow'),
       h('button.icon-btn', { title: t('Szöveg másolása'), on: { click: () => navigator.clipboard.writeText(body.innerText).then(() => toast(t('Vágólapra másolva'), 'ok', 1500)) } }, icon('copy')),
-      h('button.icon-btn', { title: t('Bezárás (Esc)'), on: { click: () => panel.remove() } }, icon('close'))),
+      h('button.icon-btn', { title: t('Bezárás (Esc)'), on: { click: () => { stop(); panel.remove(); } } }, icon('close'))),
     body,
     h('div.ai-foot',
       presets.length ? h('div.ai-presets', presets.map((p) => h('button.btn.sm', { on: { click: () => ask(p) } }, p))) : null,
-      h('div.ai-askrow', input, send)));
+      h('div.ai-askrow', input, send, stopBtn)));
   document.body.append(panel);
   return { ask, input };
 }
