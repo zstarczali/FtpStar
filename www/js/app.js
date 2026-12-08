@@ -942,6 +942,98 @@ async function openImageTab(path, { edit = false } = {}) {
   if (edit && tab.session) editDir(tab);
 }
 
+// ───────────────────────── uploads from GitStar ─────────────────────────
+
+/** Files handed over by another app (GitStar: `ftpstar --upload <repo> <files…>`). */
+async function takeUploads() {
+  let reqs = [];
+  try { reqs = await invoke('take_uploads'); } catch {}
+  for (const r of reqs) await uploadRequestDlg(r);
+}
+
+/** "a/b.txt" of a file under the base folder (its name alone when it is outside). */
+function relUnder(base, file) {
+  const b = base.replace(/[\\/]+$/, '');
+  const norm = (x) => (isWin() ? x.toLowerCase() : x);
+  if (b && norm(file).startsWith(norm(b)) && /[\\/]/.test(file[b.length] || '')) return file.slice(b.length + 1).replace(/\\/g, '/');
+  return baseName(file);
+}
+
+/**
+ * Asks where the files go (a saved site and a folder on it, remembered per base folder),
+ * then uploads them through that site's tab, keeping their folders under the base.
+ */
+async function uploadRequestDlg({ base, files }) {
+  const sites = S.sites.filter((x) => x.protocol !== 'local');
+  if (!sites.length) {
+    toast(t('Nincs mentett oldal: előbb vegyél fel egyet az Oldalkezelőben.'), 'err');
+    siteManager();
+    return;
+  }
+  const key = 'upload.' + base;
+  let last = {};
+  try { last = JSON.parse(uiGet(key) || '{}'); } catch {}
+  const rels = files.map((f) => relUnder(base, f));
+  const siteSel = h('select.inp', sites.map((x) => h('option', { value: x.id }, `${x.name || x.host} · ${PROTOS[x.protocol]?.label || x.protocol}`)));
+  siteSel.value = sites.some((x) => x.id === last.site) ? last.site : sites[0].id;
+  const siteOf = () => sites.find((x) => x.id === siteSel.value);
+  const folder = h('input.inp', { value: last.site === siteSel.value && last.path ? last.path : siteOf()?.remote_dir || '/', spellcheck: 'false' });
+  siteSel.addEventListener('change', () => { folder.value = siteOf()?.remote_dir || '/'; });
+  const keep = h('input', { type: 'checkbox', checked: last.keep !== false });
+  const shown = rels.slice(0, 12).join('\n') + (rels.length > 12 ? `\n… (+${rels.length - 12})` : '');
+  const ok = await modal({
+    title: t('Feltöltés ({0} fájl)', files.length),
+    wide: true,
+    body: h('div',
+      h('div.desc', t('A(z) {0} mappából:', base)),
+      h('pre.upload-list', shown),
+      h('label.field', h('span', t('Oldal')), siteSel),
+      h('label.field', { style: { marginTop: '10px' } }, h('span', t('Célmappa a szerveren')), folder),
+      h('label.chk', { style: { marginTop: '10px' } }, keep, t('A mappaszerkezet megtartása')),
+    ),
+    buttons: [{ label: t('Mégse'), value: false }, { label: t('Feltöltés'), value: true, primary: true }],
+  });
+  if (!ok) return;
+  const site = siteOf();
+  const dir = folder.value.trim() || '/';
+  uiSet(key, JSON.stringify({ site: site.id, path: dir, keep: keep.checked }));
+
+  let tab = S.tabs.find((x) => x.site.id === site.id);
+  if (!tab) tab = openTab(site, { connect: false });
+  S.active = S.tabs.indexOf(tab);
+  renderAll();
+  if (!tab.session) await connectTab(tab);
+  if (!tab.session) return; // the connection error is shown by connectTab
+
+  // one transfer per target folder; the folders are made first (an error = it exists)
+  const groups = new Map();
+  files.forEach((f, i) => {
+    const rel = keep.checked ? rels[i] : baseName(f);
+    const sub = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '';
+    if (!groups.has(sub)) groups.set(sub, []);
+    groups.get(sub).push(f);
+  });
+  const mkdirs = new Set([dir]);
+  for (const sub of groups.keys()) {
+    let p = dir;
+    for (const part of sub.split('/').filter(Boolean)) { p = remoteJoin(p, part); mkdirs.add(p); }
+  }
+  setBusy(true);
+  try {
+    for (const p of mkdirs) await invoke('remote_mkdir', { session: tab.session, path: p }).catch(() => {});
+  } finally { setBusy(false); }
+  for (const [sub, list] of groups) {
+    const items = [];
+    for (const f of list) {
+      let size = 0;
+      try { size = (await invoke('local_list', { path: localParent(f), showHidden: true })).find((x) => x.name === baseName(f))?.size || 0; } catch {}
+      items.push({ name: baseName(f), path: f, size, dir: false });
+    }
+    await transfer(tab, 'local', { dstPath: sub ? sideJoinRel('remote', dir, sub) : dir, items });
+  }
+  navigate(tab, 'remote', dir);
+}
+
 /** Disk images handed over by the system (double-click in Finder / Explorer, "Open with"). */
 async function takeOpenFiles() {
   let paths = [];
@@ -2920,6 +3012,8 @@ async function init() {
   startDonationTimer();
   listen('open-files', () => takeOpenFiles());
   takeOpenFiles();
+  listen('upload-request', () => takeUploads());
+  takeUploads();
   invoke('ui_ready').catch(() => {});
   // quiet update check a little after startup (Settings → Update)
   if (S.settings.update_check !== false) setTimeout(() => checkForAppUpdate({ silent: true }), 4000);

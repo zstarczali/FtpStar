@@ -1507,7 +1507,7 @@ dependencies = [
 
 [[package]]
 name = "ftpstar"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "arboard",
  "base64 0.22.1",

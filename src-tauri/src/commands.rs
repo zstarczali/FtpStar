@@ -799,6 +799,44 @@ pub fn take_open_files() -> Vec<String> {
     std::mem::take(&mut *OPEN_FILES.lock().unwrap())
 }
 
+/// Files another app (GitStar) asks FtpStar to upload: `ftpstar --upload <base folder> <file>...`.
+/// The UI asks where to; the paths under `base` keep their folders on the server.
+#[derive(Serialize, Clone)]
+pub struct UploadRequest {
+    pub base: String,
+    pub files: Vec<String>,
+}
+
+static UPLOADS: Mutex<Vec<UploadRequest>> = Mutex::new(Vec::new());
+
+/// `--upload <base> <files…>` in the command line, if it is one.
+pub fn upload_request<I: IntoIterator<Item = String>>(args: I) -> Option<UploadRequest> {
+    let mut it = args.into_iter().skip_while(|a| a != "--upload");
+    it.next()?;
+    let base = it.next()?;
+    let files: Vec<String> = it.filter(|f| std::path::Path::new(f).is_file()).collect();
+    (!files.is_empty()).then_some(UploadRequest { base, files })
+}
+
+/// Queues an upload request for the UI and tells it (it also asks with `take_uploads` when it starts).
+pub fn request_upload(app: &AppHandle, req: UploadRequest) {
+    UPLOADS.lock().unwrap().push(req);
+    if let Some(w) = app.get_webview_window("main") {
+        use tauri::Emitter;
+        let _ = w.emit("upload-request", ());
+        if SPLASH_DONE.load(Ordering::SeqCst) {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    }
+}
+
+#[tauri::command]
+pub fn take_uploads() -> Vec<UploadRequest> {
+    std::mem::take(&mut *UPLOADS.lock().unwrap())
+}
+
 /// How long the splash screen stays on screen at least (as in GitStar).
 pub const SPLASH_TIME: std::time::Duration = std::time::Duration::from_secs(3);
 static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
@@ -910,4 +948,26 @@ pub async fn archive_extract(path: String, to: String) -> Result<String, String>
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod upload_tests {
+    use super::upload_request;
+
+    #[test]
+    fn upload_request_from_the_command_line() {
+        let dir = std::env::temp_dir().join(format!("ftpstar-up-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("www")).unwrap();
+        let f = dir.join("www/index.html");
+        std::fs::write(&f, "x").unwrap();
+        let base = dir.display().to_string();
+        let file = f.display().to_string();
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let r = upload_request(args(&["ftpstar", "--upload", &base, &file, "/nope/missing.txt"])).unwrap();
+        assert_eq!(r.base, base);
+        assert_eq!(r.files, vec![file.clone()]);
+        assert!(upload_request(args(&["ftpstar", &file])).is_none());
+        assert!(upload_request(args(&["ftpstar", "--upload", &base])).is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
