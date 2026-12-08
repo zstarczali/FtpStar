@@ -985,3 +985,6 @@ svg.i.rot { transform: rotate(-90deg); }
 .ai-usage-tbl tr.tot td { font-weight: 700; border-top: 2px solid var(--border); }
 .ai-usage-tbl tr.ses td { color: var(--text-dim); }
 .ai-usage-tbl td:first-child { white-space: normal; overflow-wrap: anywhere; }
+
+/* upload request from GitStar: the files it brings */
+.upload-list { max-height: 180px; overflow: auto; margin: 8px 0 12px; padding: 8px 10px; font: 12px/1.5 var(--mono, ui-monospace, monospace); background: var(--bg-2, rgba(0,0,0,.2)); border: 1px solid var(--border, rgba(255,255,255,.1)); border-radius: 6px; white-space: pre; }

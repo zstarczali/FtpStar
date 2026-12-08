@@ -1,6 +1,14 @@
 FtpStar - What's new
 ====================
 
+0.8.3
+-----
+- Upload from GitStar: files selected in GitStar (staged or changed)
+  can be handed to FtpStar, which asks for a saved site and a target
+  folder, then uploads them in a queue. The folder structure under the
+  repository can be kept; the choice is remembered per repository.
+  A running FtpStar takes the files over, otherwise it starts.
+
 0.8.2
 -----
 - AI analysis: a running request can be stopped (Stop button, or Esc

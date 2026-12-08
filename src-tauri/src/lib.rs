@@ -49,7 +49,11 @@ pub fn run() {
         // a second start (a disk image double-clicked while FtpStar runs) hands
         // its files to this instance instead of opening another FtpStar
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            commands::open_files(app, commands::disk_images(args.into_iter().skip(1)));
+            // an upload from GitStar, or disk images to open (never both: a .d64 to upload is not opened)
+            match commands::upload_request(args.clone()) {
+                Some(req) => commands::request_upload(app, req),
+                None => commands::open_files(app, commands::disk_images(args.into_iter().skip(1))),
+            }
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(
@@ -60,7 +64,10 @@ pub fn run() {
         )
         .setup(|app| {
             commands::mark_start();
-            commands::open_files(app.handle(), commands::disk_images(std::env::args().skip(1)));
+            match commands::upload_request(std::env::args()) {
+                Some(req) => commands::request_upload(app.handle(), req),
+                None => commands::open_files(app.handle(), commands::disk_images(std::env::args().skip(1))),
+            }
             let dir = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir().join("FtpStar"));
             usage::init(app.handle().clone(), dir.clone());
             app.manage(AppState::new(settings::Store::load(dir)));
@@ -120,6 +127,7 @@ pub fn run() {
             commands::cbm_dir_read_path,
             commands::cbm_dir_write_path,
             commands::take_open_files,
+            commands::take_uploads,
             commands::transfer,
             commands::cancel_transfer,
             commands::onedrive_device_start,
