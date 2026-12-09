@@ -1,4 +1,4 @@
-// FtpStar – two-pane FTP / SFTP / S3 / OneDrive client.
+// FtpStar – two-pane FTP / SFTP / SMB / S3 / OneDrive / Google Drive client.
 // Every tab is one connection: local files on the left, remote on the right.
 
 import { t, setLang, getLang } from './i18n.js';
@@ -35,6 +35,8 @@ export const PROTOS = {
   sftp: { label: 'SFTP (SSH)', icon: 'key', port: 22 },
   s3: { label: 'Amazon S3', icon: 'bucket', port: 0 },
   onedrive: { label: 'Microsoft OneDrive', icon: 'cloud', port: 0 },
+  gdrive: { label: 'Google Drive', icon: 'cloud', port: 0 },
+  smb: { get label() { return t('SMB / Samba (Windows-megosztás)'); }, icon: 'folder', port: 445 },
   nextsd: { label: 'ZX Spectrum Next SD (hdfmonkey)', icon: 'drive', port: 0 },
   cbm: { label: 'Commodore D64 / D71 / D81', icon: 'disk', port: 0 },
   ultimate: { label: 'Commodore Ultimate (U64, II+, C64U)', icon: 'chip', port: 21 },
@@ -75,7 +77,7 @@ function dirSide(tab) {
   return has(tab.focus) ? tab.focus : has('local') ? 'local' : has('remote') ? 'remote' : null;
 }
 /** Protocols with a server address (URL, password, quick connect). */
-const isServer = (p) => ['ftp', 'ftps', 'ftps-implicit', 'sftp', 'ultimate'].includes(p);
+const isServer = (p) => ['ftp', 'ftps', 'ftps-implicit', 'sftp', 'smb', 'ultimate'].includes(p);
 /** File name of a path, for the SD image's label. */
 const baseName = (p) => (p || '').split(/[\\/]/).filter(Boolean).pop() || '';
 const TAB_COLORS = ['', '#4c8dff', '#3fbf74', '#e3a33a', '#ef5d5d', '#b65cf0', '#22d3ee', '#e05577'];
@@ -114,6 +116,8 @@ function friendly(e) {
   if (s === 'NOT_CONNECTED') return t('Nincs kapcsolat. Kapcsolódj újra.');
   if (s === 'CANCELLED') return t('Megszakítva');
   if (s === 'ONEDRIVE_NO_CLIENT_ID') return t('Add meg a OneDrive-kapcsolat Azure alkalmazás (client) azonosítóját az Oldalkezelőben.');
+  if (s === 'GDRIVE_NO_CLIENT') return t('Add meg a Google Drive-kapcsolat OAuth kliens azonosítóját és titkát az Oldalkezelőben.');
+  if (s.startsWith('GDRIVE_SIGN_IN')) return t('Jelentkezz be a Google Drive-ba az Oldalkezelőben.') + (s.includes(':') ? '\n' + s.split(':').slice(1).join(':') : '');
   if (s.startsWith('ONEDRIVE_SIGN_IN')) return t('Jelentkezz be a OneDrive-ba az Oldalkezelőben.') + (s.includes(':') ? '\n' + s.split(':').slice(1).join(':') : '');
   return s;
 }
@@ -249,7 +253,8 @@ function activate(i) {
 async function askPassword(tab) {
   const p = tab.site.protocol;
   // the Ultimate's network password is optional: an empty field means none is set
-  if (p === 'onedrive' || p === 'nextsd' || p === 'cbm' || p === 'local' || p === 'ultimate' || tab.site.password) return '';
+  if (p === 'smb' && (!tab.site.user.trim() || tab.site.user.trim().toLowerCase() === 'guest')) return ''; // guest access
+  if (p === 'onedrive' || p === 'gdrive' || p === 'nextsd' || p === 'cbm' || p === 'local' || p === 'ultimate' || tab.site.password) return '';
   if (p === 'sftp' && !tab.askPass) return ''; // keys are tried first
   const pw = h('input.inp', { type: 'password', spellcheck: 'false' });
   const save = h('input', { type: 'checkbox' });
@@ -272,10 +277,13 @@ async function askPassword(tab) {
 
 /** What is missing for a connection, or null. */
 function siteProblem(s) {
+  if (s.protocol === 'smb' && !s.host.trim()) return t('Nincs megadva a szerver címe. Írd be a Szerver mezőbe a gép nevét vagy IP-címét (pl. 192.168.0.10 vagy nas.local; a saját Mac megosztásaihoz 127.0.0.1).');
   if (isServer(s.protocol) && !s.host.trim()) return t('Nincs megadva a szerver címe.');
   if (s.protocol === 's3' && !s.s3_bucket.trim()) return t('Nincs megadva a bucket neve.');
   if (s.protocol === 'onedrive' && !(s.onedrive_client_id || S.settings.onedrive_client_id || '').trim()) return t('Add meg a OneDrive-kapcsolat Azure alkalmazás (client) azonosítóját az Oldalkezelőben.');
   if (s.protocol === 'onedrive' && !s.onedrive_refresh_token) return t('Jelentkezz be a OneDrive-ba az Oldalkezelőben.');
+  if (s.protocol === 'gdrive' && !((s.gdrive_client_id || '').trim() && (s.gdrive_client_secret || '').trim())) return t('Add meg a Google Drive-kapcsolat OAuth kliens azonosítóját és titkát az Oldalkezelőben.');
+  if (s.protocol === 'gdrive' && !s.gdrive_refresh_token) return t('Jelentkezz be a Google Drive-ba az Oldalkezelőben.');
   if (s.protocol === 'nextsd' && !(s.sd_image || '').trim()) return t('Nincs megadva az SD kártya képfájlja.');
   if (s.protocol === 'cbm' && !(s.disk_image || '').trim()) return t('Nincs megadva a lemezkép fájl.');
   return null;
@@ -323,6 +331,11 @@ async function connectTab(tab, accept = null, password = null) {
       await modal({ title: t('FIGYELEM: megváltozott a szerver kulcsa!'), body: h('div.desc',
         t('A(z) {0} szerver kulcsa nem egyezik az elmentettel.\nÚj ujjlenyomat: {1}\n\nEz lehet szándékos (újratelepített szerver), de jelenthet lehallgatási kísérletet is. Az FtpStar nem kapcsolódik. Ha biztos vagy benne, hogy a változás rendben van, töröld a szervert a known_hosts.json-ból a beállítások mappájában.', tab.site.host, s.slice(16))),
         buttons: [{ label: 'OK', value: true, primary: true }] });
+    } else if (tab.site.protocol === 'smb' && (s === 'AUTH_FAILED' || /0xc000006e|0xc0000072|0xc0000022/i.test(s)) && !s.includes('share')) {
+      // a refused guest or a wrong password: ask for the login and try again
+      const login = await smbLogin(tab, friendly(e));
+      if (login) { tab.status = 'offline'; return connectTab(tab, null, login.password); }
+      tab.error = friendly(e);
     } else if (s === 'AUTH_FAILED' && tab.site.protocol === 'sftp' && !tab.site.password && !tab.askPass) {
       tab.askPass = true; // the keys did not work: try a password
       tab.status = 'offline';
@@ -333,6 +346,21 @@ async function connectTab(tab, accept = null, password = null) {
     }
     renderAll();
   }
+}
+
+/** Asks for the SMB user name and password after a refused login; saves them on request. */
+async function smbLogin(tab, why) {
+  const saved = S.sites.find((x) => x.id === tab.site.id);
+  const r = await formDlg(t('Bejelentkezés – {0}', tab.site.name || tab.site.host), [
+    { name: 'user', label: t('Felhasználónév'), value: tab.site.user, placeholder: t('Macen a fiók rövid neve; tartománnyal: TARTOMÁNY\\név') },
+    { name: 'password', label: t('Jelszó'), type: 'password' },
+    ...(saved ? [{ name: 'save', label: t('Mentés az oldalhoz'), type: 'checkbox', value: true }] : []),
+  ], t('Kapcsolódás'), t('A szerver nem engedte be ({0}). Add meg a felhasználónevet és a jelszót.', why));
+  if (!r || !r.user.trim()) return null;
+  tab.site.user = r.user.trim();
+  tab.site.password = r.save ? r.password : '';
+  if (r.save && saved) { saved.user = tab.site.user; saved.password = r.password; saveSites(); }
+  return r;
 }
 
 async function disconnectTab(tab) {
@@ -469,7 +497,7 @@ function renderTabs() {
       const running = S.queue.filter((j) => j.tabId === tab.id && j.status === 'running').length;
       return h('div.tab' + (i === S.active ? '.active' : ''), {
         style: tab.site.color ? { '--tab-color': tab.site.color } : {},
-        title: `${PROTOS[tab.site.protocol]?.label || ''} · ${tab.site.user ? tab.site.user + '@' : ''}${tab.site.host || tab.site.s3_bucket || tab.site.onedrive_account || tab.site.sd_image || ''}`,
+        title: `${PROTOS[tab.site.protocol]?.label || ''} · ${tab.site.user ? tab.site.user + '@' : ''}${tab.site.host || tab.site.s3_bucket || tab.site.onedrive_account || tab.site.gdrive_account || tab.site.sd_image || ''}`,
         on: {
           mousedown: (e) => { if (e.button === 1) { e.preventDefault(); closeTab(i); } },
           pointerdown: (e) => dragTab(e, i, moveTab),
@@ -573,6 +601,7 @@ function welcome() {
 function siteSubtitle(s) {
   if (s.protocol === 's3') return `${s.s3_bucket || '?'} · ${s.s3_endpoint || s.s3_region || 'AWS'}`;
   if (s.protocol === 'onedrive') return s.onedrive_account || t('nincs bejelentkezve');
+  if (s.protocol === 'gdrive') return s.gdrive_account || t('nincs bejelentkezve');
   if (s.protocol === 'nextsd') return s.sd_image || '?';
   if (s.protocol === 'cbm') return s.disk_image || '?';
   if (s.protocol === 'local') return s.remote_dir || t('Helyi gép');
@@ -984,16 +1013,45 @@ async function uploadRequestDlg({ base, files }) {
   // the list holds the folder itself, its parent and its subfolders, and "new folder…"
   const folderSel = h('select.inp', { disabled: true });
   const folderNote = h('div.desc', { style: { marginTop: '4px' } });
-  let tab = null, dir = null, primary = null, gen = 0;
+  const noteText = h('span');
+  const reconnectBtn = h('button.btn', { type: 'button', style: { marginLeft: '8px', display: 'none' }, on: { click: () => reconnect() } }, icon('refresh'), t('Újrakapcsolódás'));
+  folderNote.append(noteText, reconnectBtn);
+  /** The note under the folder list; `retry` offers a reconnect button. */
+  const note = (text, retry = false) => { noteText.textContent = text; reconnectBtn.style.display = retry ? '' : 'none'; };
+  let tab = null, dir = null, primary = null, gen = 0, retried = false;
+  /** Whether the tab's connection still answers. */
+  const alive = async () => {
+    if (!tab?.session) return false;
+    try { await invoke('remote_list', { session: tab.session, path: tab.home || '/' }); return true; } catch { return false; }
+  };
+  /** Drops the tab's connection and connects again, then lists `path` (else the last folder). */
+  async function reconnect(path = null, my = ++gen) {
+    setReady(false);
+    const site = siteOf();
+    note(t('Újrakapcsolódás: {0}…', site.name || site.host));
+    const tb = tab || S.tabs.find((x) => x.site.id === site.id);
+    if (tb) { await disconnectTab(tb); tab = null; }
+    return connectSite(site, my, path || dir);
+  }
   const upParent = (p) => { const x = p.replace(/\/+$/, ''); const i = x.lastIndexOf('/'); return i <= 0 ? '/' : x.slice(0, i); };
   const setReady = (ok) => { if (primary) primary.disabled = !ok; folderSel.disabled = !ok; };
   async function show(path) {
     const my = ++gen;
     setReady(false);
-    folderNote.textContent = t('Mappák betöltése…');
+    note(t('Mappák betöltése…'));
     let entries;
     try { entries = await invoke('remote_list', { session: tab.session, path }); }
-    catch (e) { if (my === gen) folderNote.textContent = friendly(e); return false; }
+    catch (e) {
+      if (my !== gen) return false;
+      // a dropped connection (the home folder cannot be listed either): reconnect once
+      if (!retried && !(await alive())) {
+        retried = true;
+        if (await reconnect(path, my)) return true;
+        return false;
+      }
+      note(friendly(e), true);
+      return false;
+    }
     if (my !== gen) return false;
     dir = path;
     const subs = entries.filter((x) => x.dir && x.name !== '.' && x.name !== '..').map((x) => x.name).sort((a, b) => a.localeCompare(b));
@@ -1004,7 +1062,7 @@ async function uploadRequestDlg({ base, files }) {
       h('option', { value: '+' }, '+ ' + t('Új mappa…')),
     );
     folderSel.value = '=';
-    folderNote.textContent = subs.length ? t('{0} almappa – válassz egyet a belépéshez.', subs.length) : t('Nincs almappa.');
+    note(subs.length ? t('{0} almappa – válassz egyet a belépéshez.', subs.length) : t('Nincs almappa.'));
     setReady(true);
     return true;
   }
@@ -1027,17 +1085,23 @@ async function uploadRequestDlg({ base, files }) {
     const my = ++gen;
     setReady(false);
     folderSel.replaceChildren();
+    retried = false;
     const site = siteOf();
-    folderNote.textContent = t('Kapcsolódás: {0}…', site.name || site.host);
+    note(t('Kapcsolódás: {0}…', site.name || site.host));
+    return connectSite(site, my, last.site === site.id && last.path ? last.path : site.remote_dir || '/');
+  }
+  /** Connects the site's tab (opened if needed) and lists `want`, else its start folder. */
+  async function connectSite(site, my, want) {
     let tb = S.tabs.find((x) => x.site.id === site.id);
     if (!tb) tb = openTab(site, { connect: false });
     if (!tb.session) await connectTab(tb);
     while (tb.status === 'connecting') await new Promise((r) => setTimeout(r, 150));
-    if (my !== gen) return;
-    if (!tb.session) { folderNote.textContent = tb.error || t('Nem sikerült kapcsolódni.'); return; }
+    if (my !== gen) return false;
+    if (!tb.session) { note(tb.error || t('Nem sikerült kapcsolódni.'), true); return false; }
     tab = tb;
-    const want = last.site === site.id && last.path ? last.path : site.remote_dir || '/';
-    if (!(await show(want)) && my + 1 === gen && want !== '/') await show(site.remote_dir && site.remote_dir !== want ? site.remote_dir : '/');
+    if (await show(want)) return true;
+    if (gen === my + 1 && want !== '/') return show(site.remote_dir && site.remote_dir !== want ? site.remote_dir : '/');
+    return false;
   }
   siteSel.addEventListener('change', pickSite);
 
@@ -1070,6 +1134,7 @@ async function uploadRequestDlg({ base, files }) {
     if (!groups.has(sub)) groups.set(sub, []);
     groups.get(sub).push(f);
   });
+  const decide = {};
   const mkdirs = new Set([dir]);
   for (const sub of groups.keys()) {
     let p = dir;
@@ -1086,7 +1151,8 @@ async function uploadRequestDlg({ base, files }) {
       try { size = (await invoke('local_list', { path: localParent(f), showHidden: true })).find((x) => x.name === baseName(f))?.size || 0; } catch {}
       items.push({ name: baseName(f), path: f, size, dir: false });
     }
-    await transfer(tab, 'local', { dstPath: sub ? sideJoinRel('remote', dir, sub) : dir, items });
+    const r = await transfer(tab, 'local', { dstPath: sub ? sideJoinRel('remote', dir, sub) : dir, items, decide });
+    if (r === null) break; // cancelled at the overwrite question
   }
   navigate(tab, 'remote', dir);
 }
@@ -1348,7 +1414,7 @@ function ultimateItems(tab, side, one, full) {
 }
 
 function siteUrl(site, path) {
-  const scheme = site.protocol === 'sftp' ? 'sftp' : site.protocol.startsWith('ftps') ? 'ftps' : 'ftp';
+  const scheme = site.protocol === 'sftp' ? 'sftp' : site.protocol === 'smb' ? 'smb' : site.protocol.startsWith('ftps') ? 'ftps' : 'ftp';
   return `${scheme}://${site.user ? encodeURIComponent(site.user) + '@' : ''}${site.host}${site.port ? ':' + site.port : ''}${path.startsWith('/') ? '' : '/'}${path.split('/').map(encodeURIComponent).join('/')}`;
 }
 
@@ -1523,7 +1589,7 @@ async function deleteSel(tab, side) {
  * (or to `dstPath`). Folders are walked; target folders are created first.
  * `items`: optional [{name, dir, size, mtime, path}] instead of the selection.
  */
-async function transfer(tab, fromSide, { dstPath = null, items = null } = {}) {
+async function transfer(tab, fromSide, { dstPath = null, items = null, decide = null } = {}) {
   if (!tab?.session) return;
   const toSide = fromSide === 'local' ? 'remote' : 'local';
   const src = tab[fromSide], dst = tab[toSide];
@@ -1581,8 +1647,9 @@ async function transfer(tab, fromSide, { dstPath = null, items = null } = {}) {
 
   let skip = new Set();
   if (conflicts.length && policy !== 'overwrite') {
-    let choice = policy;
-    if (policy === 'ask') {
+    // `decide` carries one answer over several transfers of one batch (GitStar uploads)
+    let choice = policy === 'ask' && decide?.choice ? decide.choice : policy;
+    if (choice === 'ask') {
       const names = conflicts.slice(0, 6).map((c) => c.job.name).join('\n') + (conflicts.length > 6 ? `\n… (+${conflicts.length - 6})` : '');
       choice = await modal({
         title: t('A fájl már létezik'),
@@ -1591,10 +1658,18 @@ async function transfer(tab, fromSide, { dstPath = null, items = null } = {}) {
           { label: t('Mégse'), value: null },
           { label: t('Kihagyás'), value: 'skip' },
           { label: t('Csak az újabbak'), value: 'newer' },
+          { label: t('Mindet felülírja, többé ne kérdezzen'), value: 'always' },
           { label: t('Felülírás'), value: 'overwrite', primary: true },
         ],
       });
       if (!choice) return null;
+      if (choice === 'always') {
+        choice = 'overwrite';
+        S.settings.overwrite = 'overwrite';
+        saveSettings();
+        toast(t('A létező fájlokat ezután kérdés nélkül felülírja. Visszaállítás: Beállítások → Ha a célfájl már létezik.'));
+      }
+      if (decide) decide.choice = choice;
     }
     if (choice === 'skip') skip = new Set(conflicts.map((c) => c.job));
     if (choice === 'newer') skip = new Set(conflicts.filter((c) => !((c.src.mtime || 0) > (c.dst.mtime || 0) + 1 || (c.src.size !== c.dst.size && !c.dst.mtime))).map((c) => c.job));
@@ -1720,7 +1795,7 @@ async function infoDlg(tab, side) {
   // folders: everything in them is counted in the background
   const total = h('span.v', dirs.length ? t('Számolás…') : sizeOf(files.reduce((s, e) => s + (e.size || 0), 0)));
   const contents = h('span.v', '–');
-  const where = remote ? `${PROTOS[tab.site.protocol]?.label || ''} · ${tab.site.user ? tab.site.user + '@' : ''}${tab.site.host || tab.site.s3_bucket || tab.site.onedrive_account || tab.site.sd_image || ''}` : t('Helyi gép');
+  const where = remote ? `${PROTOS[tab.site.protocol]?.label || ''} · ${tab.site.user ? tab.site.user + '@' : ''}${tab.site.host || tab.site.s3_bucket || tab.site.onedrive_account || tab.site.gdrive_account || tab.site.sd_image || ''}` : t('Helyi gép');
   const ext = one && !one.dir && one.name.includes('.') ? one.name.split('.').pop().toUpperCase() : '';
   const kind = one ? (one.drive ? t('Meghajtó') : one.dir ? t('Mappa') : ext ? t('{0} fájl', ext) : t('Fájl')) : t('{0} mappa, {1} fájl', dirs.length, files.length);
   const preview = one && !one.dir && IMG_EXT.test(one.name) ? h('img.info-img', { alt: '' }) : null;
@@ -2463,7 +2538,15 @@ function renderStatus() {
 function blankSite(protocol = 'ftp') {
   return { id: uid(), name: '', protocol, host: '', port: 0, user: '', password: '', key_path: '', passphrase: '', active: false,
     remote_dir: '', local_dir: '', color: '', folder: '', notes: '', s3_region: '', s3_endpoint: '', s3_bucket: '', s3_path_style: false,
-    onedrive_client_id: protocol === 'onedrive' ? knownClientId() : '', onedrive_refresh_token: '', onedrive_account: '', sd_image: '', disk_image: '' };
+    onedrive_client_id: protocol === 'onedrive' ? knownClientId() : '', onedrive_refresh_token: '', onedrive_account: '',
+    gdrive_client_id: protocol === 'gdrive' ? knownGoogleClient().id : '', gdrive_client_secret: protocol === 'gdrive' ? knownGoogleClient().secret : '',
+    gdrive_refresh_token: '', gdrive_account: '', sd_image: '', disk_image: '' };
+}
+
+/** The OAuth client of another Google Drive site, to start a new one with. */
+function knownGoogleClient() {
+  const o = S.sites.find((x) => x.protocol === 'gdrive' && x.gdrive_client_id);
+  return { id: o?.gdrive_client_id || '', secret: o?.gdrive_client_secret || '' };
 }
 
 /** A client id to start a new OneDrive site with: another site's, else the old global one. */
@@ -2546,6 +2629,15 @@ async function siteManager(selectId = null, mode = null) {
         field(t('Jelszó'), inp(s, 'password', { type: 'password', placeholder: t('üres = kapcsolódáskor kérdezi') })),
       ));
     }
+    if (p === 'smb') {
+      rows.push(h('div.sm-grid',
+        field(t('Szerver'), h('div.row', inp(s, 'host', { placeholder: 'nas.local / 192.168.0.10' }),
+          h('button.btn', { type: 'button', on: { click: async () => { const f = await smbBrowse(); if (f) { s.host = f.host; s.port = f.port && f.port !== 445 ? f.port : 0; if (!s.name || s.name === t('Új oldal')) s.name = 'SMB – ' + f.name; drawForm(); drawList(); } } } }, icon('search'), t('Keresés a hálózaton…'))), null, '.wide'),
+        field(t('Port'), inp(s, 'port', { type: 'number', min: 0, max: 65535, placeholder: '445', value: s.port || '' })),
+        field(t('Felhasználónév'), inp(s, 'user', { placeholder: t('üres = vendég; tartománnyal: TARTOMÁNY\\név') })),
+        field(t('Jelszó'), inp(s, 'password', { type: 'password', placeholder: t('üres = kapcsolódáskor kérdezi') })),
+      ), h('div.note', icon('info'), t('SMB 2 / 3 (Windows-megosztás, Samba, NAS). A gyökérmappa a szerver megosztásait listázza; a távoli kezdőmappa lehet egy megosztás, pl. /Public vagy /Public/Fotók. Az SMB 1 nem támogatott.')));
+    }
     if (p === 'sftp') {
       rows.push(h('div.sm-grid',
         field(t('Privát kulcs'), h('div.row', inp(s, 'key_path', { placeholder: t('üres = ~/.ssh alapkulcsai (id_ed25519, id_rsa…)') }), h('button.btn', { type: 'button', on: { click: browseKey } }, t('Tallózás…'))), null, '.full'),
@@ -2574,6 +2666,21 @@ async function siteManager(selectId = null, mode = null) {
           h('button.btn.primary', { type: 'button', on: { click: async () => { const r = await oneDriveSignIn(s.onedrive_client_id); if (r) { s.onedrive_refresh_token = r.refresh_token; s.onedrive_account = r.account; if (!s.name || s.name === t('Új oldal')) s.name = 'OneDrive – ' + r.account; drawForm(); drawList(); } } } }, icon('user'), s.onedrive_refresh_token ? t('Újra bejelentkezés') : t('Bejelentkezés Microsoft-fiókkal')),
           s.onedrive_refresh_token ? h('button.btn', { type: 'button', on: { click: () => { s.onedrive_refresh_token = ''; s.onedrive_account = ''; drawForm(); drawList(); } } }, t('Kijelentkezés')) : null),
         !s.onedrive_client_id.trim() ? h('div.note.err', t('Előbb add meg fent az Azure alkalmazás (client) azonosítóját.')) : null));
+    }
+    if (p === 'gdrive') {
+      if (!s.gdrive_client_id) { const k = knownGoogleClient(); s.gdrive_client_id = k.id; s.gdrive_client_secret = k.secret; }
+      rows.push(h('div.sm-grid',
+        field(t('OAuth kliens azonosító (Client ID)'), inp(s, 'gdrive_client_id', { placeholder: '…apps.googleusercontent.com' }), null, '.full'),
+        field(t('OAuth kliens titok (Client secret)'), inp(s, 'gdrive_client_secret', { type: 'password', placeholder: 'GOCSPX-…' }),
+          t('Egyszer kell beállítani: console.cloud.google.com → új projekt → APIs & Services: Google Drive API engedélyezése; OAuth consent screen (External, a saját fiókod Test usernek); Credentials → Create credentials → OAuth client ID, típusa „Desktop app”. A Client ID-t és a Client secretet másold ide.'), '.full')));
+      const status = h('div.od-status', s.gdrive_refresh_token ? h('span.ok', icon('check'), t('Bejelentkezve: {0}', s.gdrive_account || 'Google Drive')) : h('span', t('Még nincs bejelentkezve.')));
+      const ready = (s.gdrive_client_id || '').trim() && (s.gdrive_client_secret || '').trim();
+      rows.push(h('div.od-box', status,
+        h('div.row',
+          h('button.btn.primary', { type: 'button', disabled: !ready, on: { click: async () => { const r = await googleSignIn(s.gdrive_client_id, s.gdrive_client_secret); if (r) { s.gdrive_refresh_token = r.refresh_token; s.gdrive_account = r.account; if (!s.name || s.name === t('Új oldal')) s.name = 'Google Drive – ' + r.account; drawForm(); drawList(); } } } }, icon('user'), s.gdrive_refresh_token ? t('Újra bejelentkezés') : t('Bejelentkezés Google-fiókkal')),
+          s.gdrive_refresh_token ? h('button.btn', { type: 'button', on: { click: () => { s.gdrive_refresh_token = ''; s.gdrive_account = ''; drawForm(); drawList(); } } }, t('Kijelentkezés')) : null),
+        !ready ? h('div.note.err', t('Előbb add meg fent az OAuth kliens azonosítóját és titkát.')) : null),
+        h('div.note', icon('info'), t('A „Saját meghajtó” látszik. A Google Dokumentumok, Táblázatok, Diák és Rajzok .docx, .xlsx, .pptx, illetve .png fájlként tölthetők le. A törölt elemek a Google Drive kukájába kerülnek. Ha az OAuth alkalmazás „Testing” állapotú, a Google 7 nap után lejárttá teszi a bejelentkezést; „In production” állapotban nem.')));
     }
     if (p === 'nextsd') {
       const browseFile = async (key, title, filters) => {
@@ -2627,7 +2734,7 @@ async function siteManager(selectId = null, mode = null) {
     if (p === 'local') rows.push(h('div.note', icon('info'), t('Ezen a fülön mindkét panel a helyi gép fájljait mutatja: a fájlok másolása, áthelyezése és összevetése két helyi mappa között.')));
     rows.push(h('div.sm-grid',
       p === 'local' ? field(t('Jobb oldali kezdőmappa'), h('div.row', inp(s, 'remote_dir', { placeholder: t('üres = a saját mappa') }), h('button.btn', { type: 'button', on: { click: browseRight } }, t('Tallózás…'))))
-      : field(t('Távoli kezdőmappa'), inp(s, 'remote_dir', { placeholder: p === 's3' || p === 'onedrive' || p === 'nextsd' || p === 'cbm' ? '/' : t('üres = a bejelentkezési mappa') })),
+      : field(t('Távoli kezdőmappa'), inp(s, 'remote_dir', { placeholder: p === 's3' || p === 'onedrive' || p === 'gdrive' || p === 'nextsd' || p === 'cbm' ? '/' : p === 'smb' ? t('üres = a megosztások listája') : t('üres = a bejelentkezési mappa') })),
       field(t('Helyi kezdőmappa'), h('div.row', inp(s, 'local_dir', { placeholder: t('üres = az utoljára használt') }), h('button.btn', { type: 'button', on: { click: browseLocal } }, t('Tallózás…')))),
       field(t('Fül színe'), colors, null, '.full'),
       field(t('Megjegyzés'), h('textarea.inp', { rows: 2, value: s.notes, on: { input: (e) => { s.notes = e.target.value; } } }), null, '.full'),
@@ -2665,6 +2772,59 @@ async function siteManager(selectId = null, mode = null) {
     openTab(get());
   }
   else renderAll();
+}
+
+/** Looks for SMB servers on the local network; gives the one picked, or null. */
+async function smbBrowse() {
+  const list = h('div.smb-found');
+  const status = h('div.desc');
+  let pick = null;
+  const search = async () => {
+    list.replaceChildren();
+    status.replaceChildren(icon('refresh', 'spin'), ' ', t('Keresés a hálózaton…'));
+    let found = [];
+    try { found = await invoke('smb_discover'); } catch (e) { status.textContent = friendly(e); return; }
+    status.textContent = found.length ? t('{0} szerver található. Válassz egyet:', found.length)
+      : t('Nem található SMB szerver. Lehet, hogy a gép nem hirdeti magát (a Windowson a hálózati felderítés legyen bekapcsolva), vagy az FtpStar nem kapott engedélyt a helyi hálózathoz (macOS: Rendszerbeállítások → Adatvédelem és biztonság → Helyi hálózat). A cím kézzel is megadható.');
+    list.replaceChildren(...found.map((f) => h('button.smb-item', { type: 'button', on: { click: () => { pick = f; [...document.querySelectorAll('.overlay')].pop()?.querySelector('.modal-x')?.click(); } } },
+      icon(f.via === 'windows' ? 'server' : 'folder'),
+      h('span.n', f.name),
+      h('span.p', `${f.host !== f.name ? f.host + ' · ' : ''}${f.ip}${f.port && f.port !== 445 ? ':' + f.port : ''} · ${f.via === 'windows' ? 'Windows' : 'Bonjour'}`))));
+  };
+  const again = h('button.btn', { type: 'button', on: { click: search } }, icon('refresh'), t('Újrakeresés'));
+  const done = modal({
+    title: t('SMB szerverek a hálózaton'),
+    body: h('div', status, list, h('div.row', { style: { marginTop: '10px' } }, again)),
+    buttons: [{ label: t('Mégse'), value: null }],
+  });
+  search();
+  await done;
+  return pick;
+}
+
+/** Google sign-in in the browser; the backend waits for it to come back. */
+async function googleSignIn(clientId, clientSecret) {
+  let done = false;
+  const wait = modal({
+    title: t('Bejelentkezés: Google Drive'),
+    body: h('div.od-device',
+      h('p', t('A böngészőben megnyílt a Google bejelentkezési oldala. Jelentkezz be, és engedélyezd a hozzáférést; utána az FtpStar magától folytatja.')),
+      h('div.od-wait', icon('refresh', 'spin'), t('Várakozás a bejelentkezésre…'))),
+    buttons: [{ label: t('Mégse'), value: null }],
+  }).then(() => { if (!done) invoke('gdrive_sign_in_cancel').catch(() => {}); });
+  try {
+    const r = await invoke('gdrive_sign_in', { clientId, clientSecret });
+    done = true;
+    [...document.querySelectorAll('.overlay')].pop()?.querySelector('.modal-x')?.click();
+    await wait;
+    toast(t('Bejelentkezve: {0}', r.account), 'ok');
+    return r;
+  } catch (e) {
+    done = true;
+    [...document.querySelectorAll('.overlay')].pop()?.querySelector('.modal-x')?.click();
+    if (String(e) !== 'CANCELLED') toast(friendly(e), 'err');
+    return null;
+  }
 }
 
 async function oneDriveSignIn(clientId) {
@@ -2864,9 +3024,9 @@ async function aboutDlg() {
     title: t('Névjegy'),
     body: h('div.about',
       h('div.about-hero', h('div.about-logo', h('img', { src: 'img/icon.svg', alt: '' })), h('div.about-name', 'FtpStar'), h('div.about-ver', 'v' + S.info.version),
-      h('div.about-tag', t('FTP, FTPS, SFTP, Amazon S3 (és kompatibilis) és Microsoft OneDrive kliens két panellel, átviteli sorral, mappa-összevetéssel, távoli szerkesztéssel és képek bélyegképeivel.'))),
+      h('div.about-tag', t('FTP, FTPS, SFTP, SMB, Amazon S3 (és kompatibilis), Microsoft OneDrive és Google Drive kliens két panellel, átviteli sorral, mappa-összevetéssel, távoli szerkesztéssel és képek bélyegképeivel.'))),
     h('div.about-feats', [
-      ['server', 'FTP / FTPS'], ['lock', 'SFTP'], ['bucket', 'Amazon S3'], ['drive', 'OneDrive'],
+      ['server', 'FTP / FTPS'], ['lock', 'SFTP'], ['bucket', 'Amazon S3'], ['drive', 'OneDrive'], ['cloud', 'Google Drive'], ['folder', 'SMB / Samba'],
       ['queue', t('Átviteli sor')], ['compare', t('Összevetés')], ['edit', t('Távoli szerkesztés')], ['image', t('Ikonok és bélyegképek')], ['globe', t('Magyar / English')],
     ].map(([ic, l]) => h('span.about-feat', icon(ic), l))),
     h('div.about-info', [
@@ -3060,7 +3220,7 @@ async function init() {
     const site = S.sites.find((s) => s.id === id);
     if (!site) continue;
     // connect right away only when no password has to be asked
-    const silent = site.password || ['onedrive', 'sftp', 'nextsd', 'cbm', 'local', 'ultimate'].includes(site.protocol);
+    const silent = site.password || ['onedrive', 'gdrive', 'sftp', 'nextsd', 'cbm', 'local', 'ultimate'].includes(site.protocol) || (site.protocol === 'smb' && !site.user.trim());
     openTab(site, { connect: !!silent });
   }
   if (S.tabs.length) S.active = 0;

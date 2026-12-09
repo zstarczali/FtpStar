@@ -27,9 +27,9 @@
 </p>
 <!-- badges:end -->
 
-A two-pane file transfer client for **FTP, FTPS, SFTP, Amazon S3 (and S3-compatible storage) and Microsoft OneDrive**, built with Tauri 2 and Rust. A sibling of [GitStar](https://github.com/zstarczali/GitStar): the same look, the same themes.
+A two-pane file transfer client for **FTP, FTPS, SFTP, SMB (Windows shares, Samba), Amazon S3 (and S3-compatible storage), Microsoft OneDrive and Google Drive**, built with Tauri 2 and Rust. A sibling of [GitStar](https://github.com/zstarczali/GitStar): the same look, the same themes.
 
-Current version **0.8.4** · **[Website and downloads](https://www.c64va.pro/ftpstar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
+Current version **0.9.0** · **[Website and downloads](https://www.c64va.pro/ftpstar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
 
 Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .rpm). MIT-licensed.
 
@@ -40,7 +40,9 @@ Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .
   - FTP, FTPS with explicit TLS (AUTH TLS) and implicit TLS (port 990), passive or active mode. The data connection resumes the control connection's TLS session, which FileZilla Server and vsftpd require.
   - SFTP (SSH) in pure Rust (russh): private keys (ed25519, ECDSA, RSA, with passphrase), the default keys in `~/.ssh`, password as a fallback. The first connection shows the server's key fingerprint for confirmation; a changed key is refused.
   - Amazon S3, plus Cloudflare R2, MinIO, Wasabi, Backblaze B2, DigitalOcean Spaces… through a custom endpoint and path-style addressing.
+  - SMB 2 / 3 (Windows shares, Samba, NAS) in pure Rust ([smb-rs](https://github.com/afiffon/smb-rs)): **Search the network** finds servers through Bonjour (Macs, Samba, NAS) and WS-Discovery (Windows); the root lists the server's shares; user name and password, `DOMAIN\name`, or guest access. Signing and encryption are supported; SMB 1 is not.
   - Microsoft OneDrive through Microsoft Graph with device-code sign-in; large files go up in 5 MiB pieces of an upload session.
+  - Google Drive (My Drive) through the Drive API with browser sign-in (OAuth with PKCE); uploads are resumable, 8 MiB at a time. Google Docs, Sheets, Slides and Drawings download as .docx, .xlsx, .pptx and .png; deleted items go to the Drive bin.
   - ZX Spectrum Next SD card images (the `zxnext.sd` of CSpect, or ZEsarUX) through the bundled [hdfmonkey](https://codeberg.org/chwe/hdfmonkey) (a separate GPL-3.0 program, source in [src-tauri/hdfmonkey](src-tauri/hdfmonkey)): list, upload, download, new folder, delete and rename.
   - **Commodore Ultimate** family (Ultimate 64, Ultimate II+ / II+L, Commodore 64 Ultimate) over the network: the files go over the device's FTP server, and the context menu runs a PRG, starts a CRT, plays a SID or MOD, mounts a D64/G64/D71/G71/D81 on drive A or B, ejects a disk, resets the C64 or reboots the Ultimate through its REST API (firmware 3.11+, with the optional network password). A local file can be run or mounted directly, without uploading it first.
   - Commodore disk images (`.d64`, `.d71`, `.d81`), read and written directly: open one like a folder in the local pane or as its own tab, copy files to and from it, delete and rename, see the free blocks, create empty images. A **PETSCII directory editor** draws the directory as a C64 lists it (pixel exact, with the [BESCII](https://codeberg.org/Dmian/font-bescii) font) for directory art, reordering, renaming, file types and the disk name / ID.
@@ -69,6 +71,15 @@ OneDrive sign-in needs an Azure app registration (free):
 4. Copy the **Application (client) ID** into FtpStar → Settings → Cloud.
 
 Then create a OneDrive site in the Site Manager and press **Sign in with a Microsoft account**.
+
+## Google Drive setup (one time)
+
+Google Drive sign-in needs your own OAuth client (free):
+
+1. [console.cloud.google.com](https://console.cloud.google.com) → create a project → **APIs & Services** → **Enable APIs** → **Google Drive API**.
+2. **OAuth consent screen**: External; add your own Google account as a test user. (While the app is in *Testing* status, Google expires the sign-in after 7 days; publish it *In production* to keep it.)
+3. **Credentials** → **Create credentials** → **OAuth client ID**, application type **Desktop app**.
+4. Copy the **Client ID** and **Client secret** into a Google Drive site in the Site Manager and press **Sign in with a Google account**. The browser opens Google's page and hands the sign-in back to FtpStar on `127.0.0.1`.
 
 ## Where the data is
 

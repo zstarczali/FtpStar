@@ -2,11 +2,13 @@
 
 use crate::cbm::Cbm;
 use crate::ftp::Ftp;
+use crate::gdrive::GDrive;
 use crate::local::Local;
 use crate::nextsd::NextSd;
 use crate::onedrive::OneDrive;
 use crate::s3::S3;
 use crate::sftp::Sftp;
+use crate::smb::Smb;
 use crate::xfer::{join, Entry, Progress};
 use serde::Serialize;
 use std::sync::Arc;
@@ -16,6 +18,8 @@ pub enum Conn {
     Sftp(Arc<Sftp>),
     S3(S3),
     OneDrive(OneDrive),
+    Smb(Smb),
+    GDrive(GDrive),
     NextSd(NextSd),
     Cbm(Cbm),
     Local(Local),
@@ -37,6 +41,8 @@ impl Conn {
             Conn::Sftp(c) => c.list(path).await,
             Conn::S3(c) => c.list(path).await,
             Conn::OneDrive(c) => c.list(path).await,
+            Conn::Smb(c) => c.list(path).await,
+            Conn::GDrive(c) => c.list(path).await,
             Conn::NextSd(c) => c.list(path).await,
             Conn::Cbm(c) => c.list(path).await,
             Conn::Local(c) => c.list(path).await,
@@ -49,6 +55,8 @@ impl Conn {
             Conn::Sftp(c) => c.mkdir(path).await,
             Conn::S3(c) => c.mkdir(path).await,
             Conn::OneDrive(c) => c.mkdir(path).await,
+            Conn::Smb(c) => c.mkdir(path).await,
+            Conn::GDrive(c) => c.mkdir(path).await,
             Conn::NextSd(c) => c.mkdir(path).await,
             Conn::Cbm(c) => c.mkdir(path).await,
             Conn::Local(c) => c.mkdir(path).await,
@@ -60,6 +68,7 @@ impl Conn {
         match self {
             Conn::S3(c) => return if dir { c.remove_dir(path).await } else { c.remove_file(path).await },
             Conn::OneDrive(c) => return c.remove(path).await,
+            Conn::GDrive(c) => return c.remove(path).await,
             Conn::NextSd(c) => return if dir { c.remove_dir(path).await } else { c.remove_file(path).await },
             Conn::Cbm(c) => return c.remove(path).await,
             Conn::Local(c) => return c.remove(path).await,
@@ -69,10 +78,11 @@ impl Conn {
             return match self {
                 Conn::Ftp(c) => c.remove_file(path).await,
                 Conn::Sftp(c) => c.remove_file(path).await,
+                Conn::Smb(c) => c.remove_file(path).await,
                 _ => unreachable!(),
             };
         }
-        // FTP / SFTP: empty the folder first, deepest items first
+        // FTP / SFTP / SMB: empty the folder first, deepest items first
         let mut dirs = vec![path.to_string()];
         let mut stack = vec![path.to_string()];
         while let Some(d) = stack.pop() {
@@ -85,6 +95,7 @@ impl Conn {
                     match self {
                         Conn::Ftp(c) => c.remove_file(&p).await?,
                         Conn::Sftp(c) => c.remove_file(&p).await?,
+                        Conn::Smb(c) => c.remove_file(&p).await?,
                         _ => unreachable!(),
                     }
                 }
@@ -94,6 +105,7 @@ impl Conn {
             match self {
                 Conn::Ftp(c) => c.remove_dir(d).await?,
                 Conn::Sftp(c) => c.remove_dir(d).await?,
+                Conn::Smb(c) => c.remove_dir(d).await?,
                 _ => unreachable!(),
             }
         }
@@ -106,6 +118,8 @@ impl Conn {
             Conn::Sftp(c) => c.rename(from, to).await,
             Conn::S3(c) => c.rename(from, to, dir).await,
             Conn::OneDrive(c) => c.rename(from, to).await,
+            Conn::Smb(c) => c.rename(from, to).await,
+            Conn::GDrive(c) => c.rename(from, to).await,
             Conn::NextSd(c) => c.rename(from, to, dir).await,
             Conn::Cbm(c) => c.rename(from, to).await,
             Conn::Local(c) => c.rename(from, to).await,
@@ -118,6 +132,8 @@ impl Conn {
             Conn::Sftp(c) => c.download(remote, local, p).await,
             Conn::S3(c) => c.download(remote, local, p).await,
             Conn::OneDrive(c) => c.download(remote, local, p).await,
+            Conn::Smb(c) => c.download(remote, local, p).await,
+            Conn::GDrive(c) => c.download(remote, local, p).await,
             Conn::NextSd(c) => c.download(remote, local, p).await,
             Conn::Cbm(c) => c.download(remote, local, p).await,
             Conn::Local(c) => c.download(remote, local, p).await,
@@ -130,6 +146,8 @@ impl Conn {
             Conn::Sftp(c) => c.upload(local, remote, p).await,
             Conn::S3(c) => c.upload(local, remote, p).await,
             Conn::OneDrive(c) => c.upload(local, remote, p).await,
+            Conn::Smb(c) => c.upload(local, remote, p).await,
+            Conn::GDrive(c) => c.upload(local, remote, p).await,
             Conn::NextSd(c) => c.upload(local, remote, p).await,
             Conn::Cbm(c) => c.upload(local, remote, p).await,
             Conn::Local(c) => c.upload(local, remote, p).await,
@@ -158,6 +176,7 @@ impl Conn {
         match self {
             Conn::Ftp(c) => c.close().await,
             Conn::Sftp(c) => c.close().await,
+            Conn::Smb(c) => c.close().await,
             _ => {}
         }
     }

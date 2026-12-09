@@ -361,6 +361,11 @@ pub async fn connect(state: State<'_, AppState>, site: Site, password: Option<St
             });
             (Conn::OneDrive(crate::onedrive::OneDrive::open(&client_id, &site.onedrive_refresh_token, save).await?), "/".into())
         }
+        "gdrive" => (Conn::GDrive(crate::gdrive::GDrive::open(&site.gdrive_client_id, &site.gdrive_client_secret, &site.gdrive_refresh_token).await?), "/".into()),
+        "smb" => {
+            let (c, home) = crate::smb::Smb::open(&site, &pass).await?;
+            (Conn::Smb(c), home)
+        }
         "nextsd" => {
             let (c, home) = crate::nextsd::NextSd::open(&site, &store.settings().hdfmonkey).await?;
             (Conn::NextSd(c), home)
@@ -595,6 +600,23 @@ pub async fn onedrive_device_start(client_id: String) -> Result<crate::onedrive:
 #[tauri::command]
 pub async fn onedrive_device_poll(client_id: String, device_code: String) -> Result<crate::onedrive::PollResult, String> {
     crate::onedrive::device_poll(&client_id, &device_code).await
+}
+
+/// Signs in to Google Drive in the browser; waits until it comes back.
+#[tauri::command]
+pub async fn gdrive_sign_in(client_id: String, client_secret: String) -> Result<crate::gdrive::SignIn, String> {
+    crate::gdrive::sign_in(&client_id, &client_secret, |url| open_url(url.to_string())).await
+}
+
+/// SMB servers on the local network (Bonjour and Windows network discovery).
+#[tauri::command]
+pub async fn smb_discover() -> Vec<crate::discover::Found> {
+    crate::discover::smb_servers(std::time::Duration::from_secs(3)).await
+}
+
+#[tauri::command]
+pub fn gdrive_sign_in_cancel() {
+    crate::gdrive::sign_in_cancel();
 }
 
 // ───────────────────────────── windows ─────────────────────────────

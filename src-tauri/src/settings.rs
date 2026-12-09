@@ -128,7 +128,7 @@ impl Settings {
 pub struct Site {
     pub id: String,
     pub name: String,
-    /// ftp | ftps | ftps-implicit | sftp | s3 | onedrive | nextsd | cbm | ultimate
+    /// ftp | ftps | ftps-implicit | sftp | s3 | onedrive | gdrive | smb | nextsd | cbm | ultimate
     pub protocol: String,
     pub host: String,
     /// 0 = the protocol's default
@@ -156,6 +156,11 @@ pub struct Site {
     pub onedrive_client_id: String,
     pub onedrive_refresh_token: String,
     pub onedrive_account: String,
+    /// Google Cloud OAuth client ("Desktop app") of this Google Drive connection
+    pub gdrive_client_id: String,
+    pub gdrive_client_secret: String,
+    pub gdrive_refresh_token: String,
+    pub gdrive_account: String,
     /// ZX Spectrum Next SD card image (CSpect, ZEsarUX)
     pub sd_image: String,
     /// Commodore disk image (.d64 / .d71 / .d81)
@@ -169,6 +174,7 @@ impl Site {
         }
         match self.protocol.as_str() {
             "sftp" => 22,
+            "smb" => 445,
             "ftps-implicit" => 990,
             _ => 21,
         }
