@@ -7,5 +7,10 @@
 	     fail with "No route to host" (os error 65) -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>FtpStar connects to servers and devices on your local network, such as FTP servers, NAS boxes and Commodore Ultimate cartridges.</string>
+	<!-- the Bonjour services FtpStar looks for (SMB servers in the Site Manager) -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_smb._tcp</string>
+	</array>
 </dict>
 </plist>

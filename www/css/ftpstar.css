@@ -132,6 +132,12 @@ body.dragging, body.dragging * { cursor: copy !important; }
 /* OneDrive sign-in */
 .od-box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
 .od-status .ok { color: var(--ok); display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.smb-found { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-height: 320px; overflow: auto; }
+.smb-item { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; text-align: left; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); cursor: pointer; }
+.smb-item:hover { background: var(--bg-hover); border-color: var(--accent); }
+.smb-item .i { grid-row: span 2; }
+.smb-item .n { font-weight: 600; }
+.smb-item .p { color: var(--text-dim); font-size: 0.9em; }
 .od-device { display: flex; flex-direction: column; gap: 12px; }
 .od-device p { margin: 0; }
 .od-code { font: 700 30px/1.2 "Cascadia Mono", Consolas, monospace; letter-spacing: 4px; text-align: center; padding: 14px; border-radius: 8px; background: var(--code-bg); border: 1px dashed var(--accent); -webkit-user-select: text; user-select: text; }

@@ -4,6 +4,7 @@ pub mod cbm;
 mod claude_cli;
 pub mod commands;
 pub mod conn;
+pub mod discover;
 pub mod ftp;
 pub mod gdrive;
 pub mod local;
@@ -12,6 +13,7 @@ pub mod onedrive;
 pub mod s3;
 pub mod settings;
 pub mod smb;
+mod srvsvc;
 pub mod sftp;
 pub mod thumb;
 pub mod ultimate;
@@ -135,6 +137,7 @@ pub fn run() {
             commands::onedrive_device_start,
             commands::onedrive_device_poll,
             commands::gdrive_sign_in,
+            commands::smb_discover,
             commands::gdrive_sign_in_cancel,
             commands::clipboard_files,
             commands::clipboard_text,

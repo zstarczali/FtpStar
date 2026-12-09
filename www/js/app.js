@@ -36,7 +36,7 @@ export const PROTOS = {
   s3: { label: 'Amazon S3', icon: 'bucket', port: 0 },
   onedrive: { label: 'Microsoft OneDrive', icon: 'cloud', port: 0 },
   gdrive: { label: 'Google Drive', icon: 'cloud', port: 0 },
-  smb: { label: 'SMB / Samba (Windows-megosztás)', icon: 'folder', port: 445 },
+  smb: { get label() { return t('SMB / Samba (Windows-megosztás)'); }, icon: 'folder', port: 445 },
   nextsd: { label: 'ZX Spectrum Next SD (hdfmonkey)', icon: 'drive', port: 0 },
   cbm: { label: 'Commodore D64 / D71 / D81', icon: 'disk', port: 0 },
   ultimate: { label: 'Commodore Ultimate (U64, II+, C64U)', icon: 'chip', port: 21 },
@@ -277,6 +277,7 @@ async function askPassword(tab) {
 
 /** What is missing for a connection, or null. */
 function siteProblem(s) {
+  if (s.protocol === 'smb' && !s.host.trim()) return t('Nincs megadva a szerver címe. Írd be a Szerver mezőbe a gép nevét vagy IP-címét (pl. 192.168.0.10 vagy nas.local; a saját Mac megosztásaihoz 127.0.0.1).');
   if (isServer(s.protocol) && !s.host.trim()) return t('Nincs megadva a szerver címe.');
   if (s.protocol === 's3' && !s.s3_bucket.trim()) return t('Nincs megadva a bucket neve.');
   if (s.protocol === 'onedrive' && !(s.onedrive_client_id || S.settings.onedrive_client_id || '').trim()) return t('Add meg a OneDrive-kapcsolat Azure alkalmazás (client) azonosítóját az Oldalkezelőben.');
@@ -330,6 +331,11 @@ async function connectTab(tab, accept = null, password = null) {
       await modal({ title: t('FIGYELEM: megváltozott a szerver kulcsa!'), body: h('div.desc',
         t('A(z) {0} szerver kulcsa nem egyezik az elmentettel.\nÚj ujjlenyomat: {1}\n\nEz lehet szándékos (újratelepített szerver), de jelenthet lehallgatási kísérletet is. Az FtpStar nem kapcsolódik. Ha biztos vagy benne, hogy a változás rendben van, töröld a szervert a known_hosts.json-ból a beállítások mappájában.', tab.site.host, s.slice(16))),
         buttons: [{ label: 'OK', value: true, primary: true }] });
+    } else if (tab.site.protocol === 'smb' && (s === 'AUTH_FAILED' || /0xc000006e|0xc0000072|0xc0000022/i.test(s)) && !s.includes('share')) {
+      // a refused guest or a wrong password: ask for the login and try again
+      const login = await smbLogin(tab, friendly(e));
+      if (login) { tab.status = 'offline'; return connectTab(tab, null, login.password); }
+      tab.error = friendly(e);
     } else if (s === 'AUTH_FAILED' && tab.site.protocol === 'sftp' && !tab.site.password && !tab.askPass) {
       tab.askPass = true; // the keys did not work: try a password
       tab.status = 'offline';
@@ -340,6 +346,21 @@ async function connectTab(tab, accept = null, password = null) {
     }
     renderAll();
   }
+}
+
+/** Asks for the SMB user name and password after a refused login; saves them on request. */
+async function smbLogin(tab, why) {
+  const saved = S.sites.find((x) => x.id === tab.site.id);
+  const r = await formDlg(t('Bejelentkezés – {0}', tab.site.name || tab.site.host), [
+    { name: 'user', label: t('Felhasználónév'), value: tab.site.user, placeholder: t('Macen a fiók rövid neve; tartománnyal: TARTOMÁNY\\név') },
+    { name: 'password', label: t('Jelszó'), type: 'password' },
+    ...(saved ? [{ name: 'save', label: t('Mentés az oldalhoz'), type: 'checkbox', value: true }] : []),
+  ], t('Kapcsolódás'), t('A szerver nem engedte be ({0}). Add meg a felhasználónevet és a jelszót.', why));
+  if (!r || !r.user.trim()) return null;
+  tab.site.user = r.user.trim();
+  tab.site.password = r.save ? r.password : '';
+  if (r.save && saved) { saved.user = tab.site.user; saved.password = r.password; saveSites(); }
+  return r;
 }
 
 async function disconnectTab(tab) {
@@ -2610,7 +2631,8 @@ async function siteManager(selectId = null, mode = null) {
     }
     if (p === 'smb') {
       rows.push(h('div.sm-grid',
-        field(t('Szerver'), inp(s, 'host', { placeholder: 'nas.local / 192.168.0.10' }), null, '.wide'),
+        field(t('Szerver'), h('div.row', inp(s, 'host', { placeholder: 'nas.local / 192.168.0.10' }),
+          h('button.btn', { type: 'button', on: { click: async () => { const f = await smbBrowse(); if (f) { s.host = f.host; s.port = f.port && f.port !== 445 ? f.port : 0; if (!s.name || s.name === t('Új oldal')) s.name = 'SMB – ' + f.name; drawForm(); drawList(); } } } }, icon('search'), t('Keresés a hálózaton…'))), null, '.wide'),
         field(t('Port'), inp(s, 'port', { type: 'number', min: 0, max: 65535, placeholder: '445', value: s.port || '' })),
         field(t('Felhasználónév'), inp(s, 'user', { placeholder: t('üres = vendég; tartománnyal: TARTOMÁNY\\név') })),
         field(t('Jelszó'), inp(s, 'password', { type: 'password', placeholder: t('üres = kapcsolódáskor kérdezi') })),
@@ -2750,6 +2772,34 @@ async function siteManager(selectId = null, mode = null) {
     openTab(get());
   }
   else renderAll();
+}
+
+/** Looks for SMB servers on the local network; gives the one picked, or null. */
+async function smbBrowse() {
+  const list = h('div.smb-found');
+  const status = h('div.desc');
+  let pick = null;
+  const search = async () => {
+    list.replaceChildren();
+    status.replaceChildren(icon('refresh', 'spin'), ' ', t('Keresés a hálózaton…'));
+    let found = [];
+    try { found = await invoke('smb_discover'); } catch (e) { status.textContent = friendly(e); return; }
+    status.textContent = found.length ? t('{0} szerver található. Válassz egyet:', found.length)
+      : t('Nem található SMB szerver. Lehet, hogy a gép nem hirdeti magát (a Windowson a hálózati felderítés legyen bekapcsolva), vagy az FtpStar nem kapott engedélyt a helyi hálózathoz (macOS: Rendszerbeállítások → Adatvédelem és biztonság → Helyi hálózat). A cím kézzel is megadható.');
+    list.replaceChildren(...found.map((f) => h('button.smb-item', { type: 'button', on: { click: () => { pick = f; [...document.querySelectorAll('.overlay')].pop()?.querySelector('.modal-x')?.click(); } } },
+      icon(f.via === 'windows' ? 'server' : 'folder'),
+      h('span.n', f.name),
+      h('span.p', `${f.host !== f.name ? f.host + ' · ' : ''}${f.ip}${f.port && f.port !== 445 ? ':' + f.port : ''} · ${f.via === 'windows' ? 'Windows' : 'Bonjour'}`))));
+  };
+  const again = h('button.btn', { type: 'button', on: { click: search } }, icon('refresh'), t('Újrakeresés'));
+  const done = modal({
+    title: t('SMB szerverek a hálózaton'),
+    body: h('div', status, list, h('div.row', { style: { marginTop: '10px' } }, again)),
+    buttons: [{ label: t('Mégse'), value: null }],
+  });
+  search();
+  await done;
+  return pick;
 }
 
 /** Google sign-in in the browser; the backend waits for it to come back. */

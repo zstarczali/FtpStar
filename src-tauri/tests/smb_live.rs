@@ -73,3 +73,29 @@ async fn smb_round_trip() {
     let _ = std::fs::remove_file(&back);
     conn.close().await;
 }
+
+/// Lists the shares and the root of one, without writing anything:
+/// `FTPSTAR_SMB_HOST=… [FTPSTAR_SMB_USER=… FTPSTAR_SMB_PASS=…] FTPSTAR_SMB_SHARE=…
+/// cargo test --test smb_live smb_list -- --ignored --nocapture`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn smb_list() {
+    let site = Site {
+        protocol: "smb".into(),
+        host: env("FTPSTAR_SMB_HOST"),
+        port: env("FTPSTAR_SMB_PORT").parse().unwrap_or(0),
+        user: env("FTPSTAR_SMB_USER"),
+        ..Default::default()
+    };
+    let (smb, _) = Smb::open(&site, &env("FTPSTAR_SMB_PASS")).await.expect("open");
+    let conn = Conn::Smb(smb);
+    let shares = conn.list("/").await.expect("list shares");
+    println!("shares: {:?}", shares.iter().map(|e| &e.name).collect::<Vec<_>>());
+    let share = env("FTPSTAR_SMB_SHARE");
+    if !share.is_empty() {
+        for e in conn.list(&format!("/{share}")).await.expect("list share") {
+            println!("{} {:>10} {}", if e.dir { "d" } else { "-" }, e.size, e.name);
+        }
+    }
+    conn.close().await;
+}

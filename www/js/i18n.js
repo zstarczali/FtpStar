@@ -570,4 +570,13 @@ const EN = {
   "Bejelentkezés: Google Drive": "Sign in: Google Drive",
   "A böngészőben megnyílt a Google bejelentkezési oldala. Jelentkezz be, és engedélyezd a hozzáférést; utána az FtpStar magától folytatja.": "Google's sign-in page has opened in your browser. Sign in and allow access; FtpStar then continues by itself.",
   "FTP, FTPS, SFTP, SMB, Amazon S3 (és kompatibilis), Microsoft OneDrive és Google Drive kliens két panellel, átviteli sorral, mappa-összevetéssel, távoli szerkesztéssel és képek bélyegképeivel.": "FTP, FTPS, SFTP, SMB, Amazon S3 (and compatible), Microsoft OneDrive and Google Drive client with two panes, a transfer queue, folder comparison, remote editing and image thumbnails.",
+  "Nincs megadva a szerver címe. Írd be a Szerver mezőbe a gép nevét vagy IP-címét (pl. 192.168.0.10 vagy nas.local; a saját Mac megosztásaihoz 127.0.0.1).": "No server address given. Enter the computer's name or IP address in the Server field (e.g. 192.168.0.10 or nas.local; 127.0.0.1 for this Mac's own shares).",
+  "Keresés a hálózaton…": "Search the network…",
+  "{0} szerver található. Válassz egyet:": "{0} servers found. Pick one:",
+  "Nem található SMB szerver. Lehet, hogy a gép nem hirdeti magát (a Windowson a hálózati felderítés legyen bekapcsolva), vagy az FtpStar nem kapott engedélyt a helyi hálózathoz (macOS: Rendszerbeállítások → Adatvédelem és biztonság → Helyi hálózat). A cím kézzel is megadható.": "No SMB server found. The computer may not announce itself (on Windows, turn network discovery on), or FtpStar has no permission for the local network (macOS: System Settings → Privacy & Security → Local Network). The address can also be typed in.",
+  "Újrakeresés": "Search again",
+  "SMB szerverek a hálózaton": "SMB servers on the network",
+  "Macen a fiók rövid neve; tartománnyal: TARTOMÁNY\\név": "on a Mac, the account's short name; with a domain: DOMAIN\\name",
+  "A szerver nem engedte be ({0}). Add meg a felhasználónevet és a jelszót.": "The server refused the login ({0}). Enter the user name and password.",
+  "Bejelentkezés – {0}": "Sign in – {0}",
 };

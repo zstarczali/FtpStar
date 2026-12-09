@@ -608,6 +608,12 @@ pub async fn gdrive_sign_in(client_id: String, client_secret: String) -> Result<
     crate::gdrive::sign_in(&client_id, &client_secret, |url| open_url(url.to_string())).await
 }
 
+/// SMB servers on the local network (Bonjour and Windows network discovery).
+#[tauri::command]
+pub async fn smb_discover() -> Vec<crate::discover::Found> {
+    crate::discover::smb_servers(std::time::Duration::from_secs(3)).await
+}
+
 #[tauri::command]
 pub fn gdrive_sign_in_cancel() {
     crate::gdrive::sign_in_cancel();

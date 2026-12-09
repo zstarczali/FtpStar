@@ -41,6 +41,7 @@ sevenz-rust2 = { version = "0.27", default-features = false, features = ["bzip2"
 smb = { version = "0.13", default-features = false, features = ["async", "sign", "encrypt", "compress", "std-fs-impls"] }
 smb-rpc = "0.13"
 getrandom = "0.3"
+mdns-sd = { version = "0.22", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "ico"] }
 
 [profile.release]
@@ -51,3 +52,7 @@ strip = true
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+# the smb crate with a fix for the macOS SMB server (see vendor/smb/FTPSTAR-PATCH.md)
+[patch.crates-io]
+smb = { path = "vendor/smb" }
