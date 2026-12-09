@@ -5,11 +5,13 @@ mod claude_cli;
 pub mod commands;
 pub mod conn;
 pub mod ftp;
+pub mod gdrive;
 pub mod local;
 pub mod nextsd;
 pub mod onedrive;
 pub mod s3;
 pub mod settings;
+pub mod smb;
 pub mod sftp;
 pub mod thumb;
 pub mod ultimate;
@@ -132,6 +134,8 @@ pub fn run() {
             commands::cancel_transfer,
             commands::onedrive_device_start,
             commands::onedrive_device_poll,
+            commands::gdrive_sign_in,
+            commands::gdrive_sign_in_cancel,
             commands::clipboard_files,
             commands::clipboard_text,
             commands::local_thumb,

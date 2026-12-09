@@ -1,6 +1,25 @@
 FtpStar - What's new
 ====================
 
+0.9.0
+-----
+- SMB / Samba: Windows shares, Samba servers and NAS boxes (SMB 2 and
+  3, signing and encryption) without a mounted drive. The root folder
+  lists the server's shares; a share can be the start folder. User
+  name and password, DOMAIN\name, or guest access.
+- Google Drive: "My Drive" with sign-in in the browser. Needs your own
+  OAuth client of type "Desktop app" (see README). Google Docs,
+  Sheets, Slides and Drawings download as .docx, .xlsx, .pptx and .png;
+  deleted items go to the Drive bin.
+- The "file already exists" question has a new button: "Overwrite
+  all, don't ask again" (it sets Settings → When the target file
+  exists to Overwrite).
+- Upload from GitStar: one answer to the overwrite question covers
+  every folder of the upload, instead of asking once per subfolder.
+- Upload from GitStar: a dropped connection is noticed and made again
+  when the window opens, and a Reconnect button appears next to any
+  connection or folder error.
+
 0.8.4
 -----
 - Upload from GitStar: the target folder is picked from the server's

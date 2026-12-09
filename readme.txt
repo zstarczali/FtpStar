@@ -1,14 +1,14 @@
 FtpStar Installation Guide
 ==========================
 
-Version 0.8.4
+Version 0.9.0
 -------------
 On macOS the self-update installs the new version and restarts
 FtpStar, instead of only opening the downloaded .dmg.
 
-A two-pane FTP, FTPS, SFTP, Amazon S3 (and S3-compatible) and Microsoft
-OneDrive client with a transfer queue, folder compare and remote
-editing. A sibling of GitStar.
+A two-pane FTP, FTPS, SFTP, SMB (Windows shares, Samba), Amazon S3
+(and S3-compatible), Microsoft OneDrive and Google Drive client with a
+transfer queue, folder compare and remote editing. A sibling of GitStar.
 
 New in 0.4.3: "New only" also lists and copies the folders missing on
 the target, empty ones too.
