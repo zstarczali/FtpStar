@@ -185,6 +185,8 @@ pub struct Site {
     pub agon_receiver: String,
     /// Agon: the VDP's console mode is on, so FtpStar types the commands itself
     pub agon_console: bool,
+    /// Agon: envenomator's ymodem is installed, so `ymodem -s` can send files here (downloads)
+    pub agon_ymodem_send: bool,
 }
 
 impl Site {

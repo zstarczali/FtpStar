@@ -686,6 +686,34 @@ pub fn agon_console(state: State<'_, AppState>, session: String) -> Result<Strin
     Ok(agon_of(&conn)?.log_text())
 }
 
+/// Starts a program of the Agon's SD card (console mode), in its folder.
+#[tauri::command]
+pub async fn agon_run(state: State<'_, AppState>, session: String, path: String, args: Option<String>) -> Result<(), String> {
+    let conn = state.conn(&session)?;
+    agon_of(&conn)?.run(&path, args.as_deref().unwrap_or("")).await
+}
+
+/// Resets the Agon; gives the folder MOS is in after the boot.
+#[tauri::command]
+pub async fn agon_reset(state: State<'_, AppState>, session: String) -> Result<String, String> {
+    let conn = state.conn(&session)?;
+    agon_of(&conn)?.reset().await
+}
+
+/// A key that is not a character ("escape", "ctrl-c").
+#[tauri::command]
+pub async fn agon_key(state: State<'_, AppState>, session: String, key: String) -> Result<(), String> {
+    let conn = state.conn(&session)?;
+    tokio::task::spawn_blocking(move || agon_of(&conn)?.key(&key)).await.map_err(|e| e.to_string())?
+}
+
+/// Whether a program (or a typed command) runs on the Agon.
+#[tauri::command]
+pub fn agon_running(state: State<'_, AppState>, session: String) -> Result<bool, String> {
+    let conn = state.conn(&session)?;
+    Ok(agon_of(&conn)?.running())
+}
+
 /// A command line typed on the Agon (console mode).
 #[tauri::command]
 pub async fn agon_type(state: State<'_, AppState>, session: String, line: String) -> Result<(), String> {

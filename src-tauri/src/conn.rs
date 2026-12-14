@@ -75,7 +75,7 @@ impl Conn {
             Conn::GDrive(c) => return c.remove(path).await,
             Conn::NextSd(c) => return if dir { c.remove_dir(path).await } else { c.remove_file(path).await },
             Conn::Cbm(c) => return c.remove(path).await,
-            Conn::Agon(_) => return Err(crate::agon::send_only()),
+            Conn::Agon(c) => return c.remove(path, dir).await,
             Conn::Local(c) => return c.remove(path).await,
             _ => {}
         }
@@ -127,7 +127,7 @@ impl Conn {
             Conn::GDrive(c) => c.rename(from, to).await,
             Conn::NextSd(c) => c.rename(from, to, dir).await,
             Conn::Cbm(c) => c.rename(from, to).await,
-            Conn::Agon(_) => Err(crate::agon::send_only()),
+            Conn::Agon(c) => c.rename(from, to).await,
             Conn::Local(c) => c.rename(from, to).await,
         }
     }
@@ -142,7 +142,7 @@ impl Conn {
             Conn::GDrive(c) => c.download(remote, local, p).await,
             Conn::NextSd(c) => c.download(remote, local, p).await,
             Conn::Cbm(c) => c.download(remote, local, p).await,
-            Conn::Agon(_) => Err(crate::agon::send_only()),
+            Conn::Agon(c) => c.download(remote, local, p).await,
             Conn::Local(c) => c.download(remote, local, p).await,
         }
     }

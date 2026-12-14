@@ -79,6 +79,12 @@ function dirSide(tab) {
 }
 /** An Agon over its USB serial cable: send-only, files go in one YMODEM batch. */
 const isAgon = (tab) => tab?.site.protocol === 'agon';
+/** An Agon without console mode: send-only (no folder view). */
+const agonSendOnly = (tab) => isAgon(tab) && !tab.site.agon_console;
+/** Files can come from the Agon in console mode (/bin/sendhex.bin, or `ymodem -s` on it). */
+const agonCanDownload = (tab) => !!tab?.site.agon_console;
+/** A program the Agon can start from the folder view (console mode). */
+const agonCanRun = (tab, name) => isAgon(tab) && !!tab.site.agon_console && /\.bin$/i.test(name || '');
 /** Protocols with a server address (URL, password, quick connect). */
 const isServer = (p) => ['ftp', 'ftps', 'ftps-implicit', 'sftp', 'smb', 'ultimate'].includes(p);
 /** File name of a path, for the SD image's label. */
@@ -219,6 +225,15 @@ function newPane(side, path) {
 }
 
 function openTab(site, { connect = true } = {}) {
+  // an Agon's serial port can be open only once: a second tab of it would not connect
+  const same = site.protocol === 'agon' ? S.tabs.find((tb) => tb.site.protocol === 'agon' && (tb.site.id === site.id || (site.agon_port && tb.site.agon_port === site.agon_port))) : null;
+  if (same) {
+    S.active = S.tabs.indexOf(same);
+    rememberTabs();
+    renderAll();
+    if (connect && !same.session) connectTab(same);
+    return same;
+  }
   const tab = {
     id: uid(), site: { ...site }, session: null, status: 'offline', error: null, compare: false, focus: 'remote',
     local: newPane('local', site.local_dir || S.settings.last_local_dir || S.local.home),
@@ -553,7 +568,7 @@ function renderToolbar() {
       : tb('plug', t('Kapcsolódás'), () => tab && connectTab(tab), { disabled: !tab || tab.status === 'connecting' }),
     h('div.tb-sep'),
     tb('upload', t('Feltöltés'), () => transfer(tab, 'local'), { disabled: !on || !tab.local.sel.size, title: t('A kijelölt helyi elemek feltöltése (F5)') }),
-    tb('download', t('Letöltés'), () => transfer(tab, 'remote'), { disabled: !on || !tab.remote.sel.size || isAgon(tab), title: t('A kijelölt távoli elemek letöltése (F5)') }),
+    tb('download', t('Letöltés'), () => transfer(tab, 'remote'), { disabled: !on || !tab.remote.sel.size || (isAgon(tab) && !agonCanDownload(tab)), title: t('A kijelölt távoli elemek letöltése (F5)') }),
     h('div.tb-sep'),
     tb('folderPlus', t('Új mappa'), () => mkdirDlg(tab, tab.focus), { disabled: !tab || inImage(tab, tab.focus) || inArchive(tab, tab.focus) || (tab.focus === 'remote' && (!on || tab.site.protocol === 'cbm')), title: t('Új mappa (F7)') }),
     tb('rename', t('Átnevezés'), () => renameDlg(tab, tab.focus), { disabled: !hasSel || fp.sel.size !== 1, title: t('Átnevezés (F2)') }),
@@ -564,7 +579,7 @@ function renderToolbar() {
     tb('compare', t('Összevetés'), () => { tab.compare = !tab.compare; renderAll(); }, { disabled: !on, cls: tab?.compare ? '.on' : '', title: t('A két oldal összevetése: hiányzó, eltérő és újabb fájlok kiemelése') }),
     aiOn() ? tb('sparkle', t('AI elemzés'), () => aiFolder(tab), { disabled: !on, cls: '.ai', title: t('A két mappa (almappákkal) összevetése, és AI összefoglaló: mi változott, melyik oldal újabb, kockázatok, teendők') }) : null,
     isAgon(tab) ? tb('console', t('Konzol'), () => agonConsole(tab), { disabled: !on, title: t('Az Agon szövege (konzol módban) és parancsok gépelése') }) : null,
-    tb('edit', t('Szerkesztés'), () => editRemote(tab), { disabled: !on || isAgon(tab) || tab.focus !== 'remote' || fp.sel.size !== 1 || [...fp.entries].find((e) => fp.sel.has(e.name))?.dir, title: t('Távoli fájl megnyitása szerkesztésre; mentéskor automatikusan visszatöltődik') }),
+    tb('edit', t('Szerkesztés'), () => editRemote(tab), { disabled: !on || (isAgon(tab) && !agonCanDownload(tab)) || tab.focus !== 'remote' || fp.sel.size !== 1 || [...fp.entries].find((e) => fp.sel.has(e.name))?.dir, title: t('Távoli fájl megnyitása szerkesztésre; mentéskor automatikusan visszatöltődik') }),
     dirSide(tab) || tab?.site.protocol === 'cbm' ? tb('disk', t('Könyvtár'), () => editDir(tab), { disabled: !dirSide(tab), title: t('A lemez könyvtárának szerkesztése PETSCII-szerkesztővel: sorrend, nevek, típusok, „direktori art”') }) : null,
     h('div.tb-spacer'),
     ...(S.donationVisible ? [h('span.tb-donate', tb('heart', t('Adomány'), () => openDonate(), { title: t('Az FtpStar ingyenes. Ha hasznos neked, egy kis adománnyal támogathatod a fejlesztést.') }))] : []),
@@ -847,7 +862,7 @@ function renderRows(tab, side) {
       h('div.fc.c-mtime', e.mtime ? fmtDate(e.mtime, true) : ''),
       h('div.fc.c-perms', e.perms || '')));
   }
-  if (!list.length && side === 'remote' && isAgon(tab) && !pane.filter) frag.append(agonEmpty(tab));
+  if (!list.length && side === 'remote' && agonSendOnly(tab) && !pane.filter) frag.append(agonEmpty(tab));
   else if (!list.length && parent == null) frag.append(h('div.empty.small', pane.filter ? t('Nincs találat') : t('Üres mappa')));
   else if (!list.length) frag.append(h('div.empty.small', pane.filter ? t('Nincs találat') : t('Üres mappa')));
   body.replaceChildren(frag);
@@ -1190,6 +1205,7 @@ function openEntry(tab, side, name) {
   if (side === 'local') invoke('open_path', { path: sideJoin(side, pane.path, name) }).catch((er) => toast(String(er), 'err'));
   else if (isLocalTab(tab)) invoke('open_path', { path: nativeOf(sideJoin(side, pane.path, name)) }).catch((er) => toast(String(er), 'err'));
   else if (tab.session && isUltimate(tab) && ultRunOp(name)) ultRun(tab, { file: sideJoin(side, pane.path, name) }, name);
+  else if (tab.session && agonCanRun(tab, name)) agonRun(tab, sideJoin(side, pane.path, name));
   else if (tab.session) { pane.sel = new Set([name]); pane.cursor = name; paintSelection(tab, side); editRemote(tab); }
 }
 
@@ -1287,6 +1303,11 @@ function paneMenu(e, tab, side) {
   contextMenu(e, [
     one?.dir ? { label: t('Megnyitás'), icon: 'folder', action: () => openEntry(tab, side, one.name) } : null,
     !remote && one && !one.dir ? { label: t('Megnyitás alapértelmezett programmal'), icon: 'file', action: () => invoke('open_path', { path: full }).catch((er) => toast(er, 'err')) } : null,
+    remote && one && !one.dir && agonCanRun(tab, one.name) ? { label: t('Futtatás az Agonon'), icon: 'play', disabled: !on, action: () => agonRun(tab, full) } : null,
+    remote && one && !one.dir && agonCanRun(tab, one.name) ? { label: t('Futtatás az Agonon paraméterekkel…'), icon: 'play', disabled: !on, action: async () => {
+      const r = await formDlg(t('Futtatás az Agonon'), [{ name: 'args', label: t('Paraméterek'), value: '' }], t('Futtatás'), full);
+      if (r) agonRun(tab, full, r.args);
+    } } : null,
     remote && one && !one.dir ? { label: t('Szerkesztés (automatikus visszatöltés)'), icon: 'edit', action: () => editRemote(tab) } : null,
     fsSide(tab, side) && one && isDiskImage(one.name) && !inImage(tab, side) ? { label: t('Lemezkép megnyitása'), icon: 'disk', action: () => navigate(tab, side, full) } : null,
     fsSide(tab, side) && one && isDiskImage(one.name) && !inImage(tab, side) ? { label: t('Könyvtár szerkesztése (PETSCII)…'), icon: 'edit', action: () => editImageFile(tab, fsPath(side, full)) } : null,
@@ -1814,18 +1835,36 @@ async function uploadPaths(tab, paths, folder = null) {
 
 // ───────────────────────── Agon ─────────────────────────
 
-/** The remote pane of an Agon: nothing sent yet in this session. */
+/** The remote pane of an Agon without console mode: nothing sent yet, and how to get the folder view. */
 function agonEmpty(tab) {
   return h('div.empty.small.agon-empty', icon('chip'),
-    h('div', t('Az Agon csak fogad: az SD kártyája innen nem listázható.')),
+    h('div', t('Konzol mód nélkül az Agon csak fogad: a mappái innen nem láthatók.')),
     h('div', t('Húzz ide fájlokat, vagy jelöld ki őket a bal oldalon és nyomd meg az F5-öt: egy kötegben mennek el. Itt az ebben a munkamenetben küldött fájlok látszanak.')),
-    tab.site.agon_console ? null : h('div', t('Küldés előtt indítsd el az Agonon a célmappában: {0}', tab.site.agon_receiver || 'recv')),
-    h('button.btn', { on: { click: () => agonConsole(tab) } }, icon('console'), t('Konzol')));
+    h('div', t('Küldés előtt indítsd el az Agonon a célmappában: {0}', tab.site.agon_receiver || 'recv')),
+    h('div.note', icon('info'), t('Mappanézethez (listázás, mappa létrehozása, átnevezés, törlés): írd be az Agonon: VDU 23 0 254 1 (vagy tedd az autoexec.txt-be, MOS 3-on: SET Console 1), majd kapcsold be a „Konzol mód” lehetőséget az oldal beállításaiban, és kapcsolódj újra.')),
+    h('div.row', h('button.btn', { on: { click: () => agonConsole(tab) } }, icon('console'), t('Konzol')),
+      S.sites.some((x) => x.id === tab.site.id) ? h('button.btn', { on: { click: () => siteManager(tab.site.id) } }, icon('settings'), t('Oldal beállításai')) : null));
 }
 
 /** What the Agon prints (console mode, boot messages), and a command line to type on it. */
-async function agonConsole(tab) {
+/** Starts a .bin on the Agon (in its folder) and shows its output in the Console window. */
+async function agonRun(tab, path, args = '') {
   if (!tab?.session) return;
+  try {
+    await invoke('agon_run', { session: tab.session, path, args });
+  } catch (e) { toast(friendly(e), 'err'); return; }
+  if (!agonConsoleOpen) agonConsole(tab);
+}
+
+let agonConsoleOpen = false;
+
+async function agonConsole(tab) {
+  if (!tab?.session || agonConsoleOpen) return;
+  agonConsoleOpen = true;
+  try { await agonConsoleDlg(tab); } finally { agonConsoleOpen = false; }
+}
+
+async function agonConsoleDlg(tab) {
   const MAX = 64 * 1024;
   const pre = h('pre.agon-log');
   const add = (text) => {
@@ -1846,17 +1885,41 @@ async function agonConsole(tab) {
     try { await invoke('agon_type', { session, line: v }); } catch (e) { toast(friendly(e), 'err'); }
   };
   line.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); send(); } });
+  // in the command line, Escape goes to the Agon (window capture: before the dialog's own
+  // key handling); Ctrl-C too, when the line is empty
+  const onKey = (e) => {
+    if (e.target !== line) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); key('escape'); }
+    else if (e.key === 'c' && e.ctrlKey && !line.value) { e.preventDefault(); e.stopPropagation(); key('ctrl-c'); }
+  };
+  window.addEventListener('keydown', onKey, true);
+  const key = async (k) => { try { await invoke('agon_key', { session, key: k }); } catch (er) { toast(friendly(er), 'err'); } };
+  const reset = async () => {
+    if (!(await confirmDlg(t('Az Agon újraindítása'), t('Újraindítod az Agont? A futó program leáll, az Agon újra lefuttatja az autoexec.txt-t.'), t('Újraindítás'), true))) return;
+    resetBtn.disabled = true;
+    try {
+      await invoke('agon_reset', { session });
+      toast(t('Az Agon újraindult.'), 'ok');
+      if (tab.session === session) listPane(tab, 'remote');
+    } catch (er) { toast(friendly(er), 'err'); } finally { resetBtn.disabled = false; }
+  };
+  const resetBtn = h('button.btn', { type: 'button', title: t('Az egész Agon újraindítása (eZ80 és VDP) az USB-kábelen át'), on: { click: reset } }, icon('refresh'), t('Újraindítás'));
   await modal({
     title: t('Agon konzol – {0}', tab.site.name || 'Agon'),
     wide: true,
     body: h('div.agon-console', pre,
       h('div.row', line, h('button.btn', { type: 'button', disabled: !on || null, on: { click: send } }, t('Küldés'))),
+      h('div.row',
+        h('button.btn', { type: 'button', disabled: !on || null, title: t('Escape: leállítja a legtöbb MOS parancsot, a BASIC-et és sok programot'), on: { click: () => key('escape') } }, 'Esc'),
+        h('button.btn', { type: 'button', disabled: !on || null, title: t('Ctrl-C (amelyik program figyeli)'), on: { click: () => key('ctrl-c') } }, 'Ctrl-C'),
+        resetBtn),
       h('div.note', icon('info'), on
-        ? t('A gépelt sor billentyűleütésként jut az Agonra (a VDP konzol módjában), az Agon szövege ide jön vissza. Átvitel közben ne gépelj.')
+        ? t('A gépelt sor billentyűleütésként jut az Agonra (a VDP konzol módjában), az Agon szövege ide jön vissza. Átvitel közben ne gépelj. Csak karakterek jutnak át: a billentyűzet-mátrixot olvasó játékok (pl. az LZ80N key() függvénye) innen nem irányíthatók.')
         : t('Az Agon szövegét csak konzol módban küldi a VDP (VDU 23,0,254,1 vagy SET Console 1), és a gépeléshez az oldal beállításaiban is be kell kapcsolni.'))),
     buttons: [{ label: t('Bezárás'), value: null }],
     onOpen: () => { pre.scrollTop = pre.scrollHeight; },
   });
+  window.removeEventListener('keydown', onKey, true);
   unlisten();
 }
 
@@ -2624,7 +2687,7 @@ function blankSite(protocol = 'ftp') {
     remote_dir: '', local_dir: '', color: '', folder: '', notes: '', s3_region: '', s3_endpoint: '', s3_bucket: '', s3_path_style: false,
     onedrive_client_id: protocol === 'onedrive' ? knownClientId() : '', onedrive_refresh_token: '', onedrive_account: '',
     gdrive_client_id: protocol === 'gdrive' ? knownGoogleClient().id : '', gdrive_client_secret: protocol === 'gdrive' ? knownGoogleClient().secret : '',
-    gdrive_refresh_token: '', gdrive_account: '', sd_image: '', disk_image: '', agon_port: '', agon_receiver: 'recv', agon_console: false };
+    gdrive_refresh_token: '', gdrive_account: '', sd_image: '', disk_image: '', agon_port: '', agon_receiver: 'recv', agon_console: false, agon_ymodem_send: false };
 }
 
 /** The OAuth client of another Google Drive site, to start a new one with. */
@@ -2831,8 +2894,9 @@ async function siteManager(selectId = null, mode = null) {
         field(t('Fogadó program az Agonon'), inp(s, 'agon_receiver', { placeholder: 'recv', list: 'agon-receivers' }),
           t('recv (a fájlokat az aktuális mappába írja), vagy envenomator ymodem programja: ymodem -r')),
       ), h('datalist#agon-receivers', h('option', { value: 'recv' }), h('option', { value: 'ymodem -r' })),
-      chk(s, 'agon_console', t('Konzol mód: az FtpStar maga gépeli be a cd, mkdir és a fogadó parancsot, és mutatja az Agon szövegét')),
-      h('div.note', icon('info'), t('A fájlok YMODEM-mel, egy kötegben mennek az Agon fogadó programjának (VDP 2.16 vagy újabb); az SD kártya tartalma innen nem látszik, a jobb oldali panel az ebben a munkamenetben küldött fájlokat mutatja. Konzol mód nélkül indítsd el a fogadót az Agonon a célmappában, mielőtt küldesz. A konzol módot az Agonon kell bekapcsolni (VDU 23,0,254,1 vagy MOS 3-on SET Console 1), és a VDP újraindulásakor kikapcsol; az Agon a parancssornál várjon. A port megnyitása újraindíthatja a VDP-t, ezért az FtpStar a kapcsolat végéig nyitva tartja. A köteg a VDP memóriájába fér (néhány MB).')));
+      chk(s, 'agon_console', t('Konzol mód: mappanézet a MOS parancsaival (dir -l, cd, mkdir, delete, rename); a fogadót is az FtpStar indítja')),
+      chk(s, 'agon_ymodem_send', t('Letöltés envenomator ymodem programjával (/bin/ymodem.bin, ymodem -s) a sendhex helyett')),
+      h('div.note', icon('info'), t('A fájlok YMODEM-mel, egy kötegben mennek az Agon fogadó programjának (VDP 2.16 vagy újabb). Konzol módban a jobb oldali panel az SD kártya mappáit mutatja: az FtpStar begépeli a MOS parancsait (dir -l, cd, mkdir, delete, rename, a fogadó, letöltéshez a sendhex: tedd a sendhex.bin-t az Agon /bin mappájába), és a válaszukat olvassa. A konzol módot az Agonon kell bekapcsolni (VDU 23 0 254 1, vagy az autoexec.txt-ben; MOS 3-on SET Console 1), és a VDP újraindulásakor kikapcsol; az Agon a parancssornál várjon. Konzol mód nélkül az Agon csak fogad: indítsd el a fogadót a célmappában, mielőtt küldesz. A port megnyitása újraindíthatja a VDP-t, ezért az FtpStar a kapcsolat végéig nyitva tartja, és nem nyitja meg, ha más program használja. A köteg a VDP memóriájába fér (néhány MB). Szóközt tartalmazó név nem adható át a MOS parancsainak.')));
     }
     const browseRight = async () => {
       try { const d = await invoke('plugin:dialog|open', { options: { directory: true, multiple: false, title: t('Jobb oldali kezdőmappa') } }); if (d) { s.remote_dir = Array.isArray(d) ? d[0] : d; drawForm(); } } catch (e) { toast(e, 'err'); }
@@ -2840,7 +2904,7 @@ async function siteManager(selectId = null, mode = null) {
     if (p === 'local') rows.push(h('div.note', icon('info'), t('Ezen a fülön mindkét panel a helyi gép fájljait mutatja: a fájlok másolása, áthelyezése és összevetése két helyi mappa között.')));
     rows.push(h('div.sm-grid',
       p === 'local' ? field(t('Jobb oldali kezdőmappa'), h('div.row', inp(s, 'remote_dir', { placeholder: t('üres = a saját mappa') }), h('button.btn', { type: 'button', on: { click: browseRight } }, t('Tallózás…'))))
-      : p === 'agon' ? field(t('Célmappa az Agonon'), inp(s, 'remote_dir', { placeholder: t('üres = az aktuális mappa (pl. /bin)') }), t('Konzol módban ide lép (cd) a fogadó indítása előtt; a fájlnevek ehhez képest értendők.'))
+      : p === 'agon' ? field(t('Célmappa az Agonon'), inp(s, 'remote_dir', { placeholder: t('üres = az aktuális mappa (pl. /bin)') }), t('A jobb oldali panel kezdőmappája; konzol mód nélkül a fogadónak is itt kell futnia. Üresen konzol módban az a mappa, ahol a MOS éppen áll.'))
       : field(t('Távoli kezdőmappa'), inp(s, 'remote_dir', { placeholder: p === 's3' || p === 'onedrive' || p === 'gdrive' || p === 'nextsd' || p === 'cbm' ? '/' : p === 'smb' ? t('üres = a megosztások listája') : t('üres = a bejelentkezési mappa') })),
       field(t('Helyi kezdőmappa'), h('div.row', inp(s, 'local_dir', { placeholder: t('üres = az utoljára használt') }), h('button.btn', { type: 'button', on: { click: browseLocal } }, t('Tallózás…')))),
       field(t('Fül színe'), colors, null, '.full'),
@@ -3386,6 +3450,12 @@ async function init() {
   aiUsageInit(() => renderStatus());
   startDonationTimer();
   listen('open-files', () => takeOpenFiles());
+  // a program on the Agon has ended (its prompt is back): it may have written files
+  listen('agon-state', (ev) => {
+    if (ev.payload.running) return;
+    const tb = S.tabs.find((x) => x.session === ev.payload.session);
+    if (tb) listPane(tb, 'remote');
+  });
   takeOpenFiles();
   listen('upload-request', () => takeUploads());
   takeUploads();

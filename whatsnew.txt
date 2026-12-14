@@ -1,19 +1,33 @@
 FtpStar - What's new
 ====================
 
-Unreleased
-----------
+0.9.2
+-----
 - Agon Light 2 / Console8 over its USB cable: a new site type,
-  "Agon Light 2 / Console8 (USB serial)". Files and folders dropped on
-  the right pane (or F5) go as one YMODEM-1K batch to a receiver
-  running on the Agon (VDP 2.16 or later: recv, or ymodem -r), with
-  progress, retries and Stop. The serial port is picked from a list
-  (empty = the only CH340 / usbserial port) and stays open until you
-  disconnect, because opening it may reset the VDP. The Agon's SD card
-  cannot be listed: the right pane shows the files sent in the session.
-  With the VDP's console mode (VDU 23,0,254,1 or SET Console 1 on the
-  Agon) FtpStar types cd, mkdir and the receiver command itself, and
-  the Console button shows the Agon's text and sends command lines.
+  "Agon Light 2 / Console8 (USB serial)". With the VDP's console mode
+  (type VDU 23 0 254 1 on the Agon, or put it in autoexec.txt) the
+  right pane is a real folder view: FtpStar types the MOS commands
+  (cd, dir -l, mkdir, delete, rename) and reads their answers.
+  - Uploads go as one YMODEM-1K batch, with progress, retries and
+    Stop, to a receiver FtpStar starts in the folder shown (recv, or
+    ymodem -r; VDP 2.16 or later).
+  - Downloads and Edit read the file with sendhex (put sendhex.bin,
+    from LZ80N-Agon's tools, in the Agon's /bin), checked by size and
+    CRC-32; envenomator's ymodem (ymodem -s) can be chosen instead.
+  - Double-click a .bin (or "Run on the Agon", with arguments if you
+    like) to start it; while it runs FtpStar sends no MOS commands.
+  - The Console window shows the Agon's text and sends command lines,
+    Escape and Ctrl-C; Reset restarts the whole Agon (autoexec.txt
+    runs again). Games that read the keyboard matrix cannot be
+    controlled over USB.
+  - Deleting a folder empties it first, then deletes it from its
+    parent (MOS does not delete the folder it is in).
+  - The same Agon site opens in one tab only.
+  - Without console mode the Agon only receives: you start the
+    receiver yourself, and the pane shows what was sent.
+  - The serial port is picked from a list and stays open until you
+    disconnect, because opening it may reset the VDP. It is not
+    opened while another program uses it.
 
 0.9.1
 -----
