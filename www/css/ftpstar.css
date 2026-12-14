@@ -282,3 +282,10 @@ body.dragging, body.dragging * { cursor: copy !important; }
 .fp-body.c64-list .c64-row { cursor: default; }
 .fp-body.c64-list .petscii-line { image-rendering: pixelated; display: block; }
 .fp-body.c64-list .c64-row.cut { opacity: .55; }
+
+/* Agon (USB serial): the console text and the send-only remote pane */
+.agon-console { display: flex; flex-direction: column; gap: 8px; }
+.agon-log { height: 340px; margin: 0; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font-family: var(--mono, monospace); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+.agon-console .row { display: flex; gap: 6px; align-items: center; }
+.agon-console .row .inp { flex: 1; min-width: 0; font-family: var(--mono, monospace); }
+.agon-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; max-width: 420px; margin: 24px auto; }

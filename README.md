@@ -45,6 +45,7 @@ Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .
   - Google Drive (My Drive) through the Drive API with browser sign-in (OAuth with PKCE); uploads are resumable, 8 MiB at a time. Google Docs, Sheets, Slides and Drawings download as .docx, .xlsx, .pptx and .png; deleted items go to the Drive bin.
   - ZX Spectrum Next SD card images (the `zxnext.sd` of CSpect, or ZEsarUX) through the bundled [hdfmonkey](https://codeberg.org/chwe/hdfmonkey) (a separate GPL-3.0 program, source in [src-tauri/hdfmonkey](src-tauri/hdfmonkey)): list, upload, download, new folder, delete and rename.
   - **Commodore Ultimate** family (Ultimate 64, Ultimate II+ / II+L, Commodore 64 Ultimate) over the network: the files go over the device's FTP server, and the context menu runs a PRG, starts a CRT, plays a SID or MOD, mounts a D64/G64/D71/G71/D81 on drive A or B, ejects a disk, resets the C64 or reboots the Ultimate through its REST API (firmware 3.11+, with the optional network password). A local file can be run or mounted directly, without uploading it first.
+  - **Agon Light 2 / Console8** over its USB cable (the VDP's CH340 serial port, 115200 baud): files and folders are sent as one YMODEM-1K batch to a receiver on the Agon (VDP 2.16+: `recv`, or envenomator's `ymodem -r`), with progress, retries and cancel. A send-only target: the right pane shows what was sent in the session. With the VDP's console mode FtpStar types `cd`, `mkdir` and the receiver command itself, and a Console window shows the Agon's text and takes command lines. See [Agon setup](#agon-setup).
   - Commodore disk images (`.d64`, `.d71`, `.d81`), read and written directly: open one like a folder in the local pane or as its own tab, copy files to and from it, delete and rename, see the free blocks, create empty images. A **PETSCII directory editor** draws the directory as a C64 lists it (pixel exact, with the [BESCII](https://codeberg.org/Dmian/font-bescii) font) for directory art, reordering, renaming, file types and the disk name / ID.
 - **Two panes**: local files on the left, the server on the right, a tab for every connection (with a colour per site).
 - **Views**: details, small icons or large icons per pane, with **image thumbnails** (also for files on the server).
@@ -80,6 +81,16 @@ Google Drive sign-in needs your own OAuth client (free):
 2. **OAuth consent screen**: External; add your own Google account as a test user. (While the app is in *Testing* status, Google expires the sign-in after 7 days; publish it *In production* to keep it.)
 3. **Credentials** → **Create credentials** → **OAuth client ID**, application type **Desktop app**.
 4. Copy the **Client ID** and **Client secret** into a Google Drive site in the Site Manager and press **Sign in with a Google account**. The browser opens Google's page and hands the sign-in back to FtpStar on `127.0.0.1`.
+
+## Agon setup
+
+1. Install a receiver on the Agon's SD card: `recv.bin` in `/bin` (from LZ80N-Agon, writes into the current folder), or envenomator's [agon-ymodem](https://github.com/envenomator/agon-ymodem) (`ymodem -r [folder]`). The VDP needs firmware 2.16 or later.
+2. Site Manager → **New** → *Agon Light 2 / Console8 (USB serial)*: pick the serial port (empty = the only CH340 / usbserial port), the target folder and the receiver command.
+3. Connect, then drop files on the right pane (or F5). Without console mode, start the receiver on the Agon in the target folder before sending; the files go as one batch, and the Agon writes them to the SD card after the last one ("Writing N files").
+
+**Console mode** (optional): type `VDU 23,0,254,1` at the Agon's prompt (`SET Console 1` on MOS 3) and tick *Console mode* in the site. FtpStar then types `cd <target>`, `mkdir` for new folders and the receiver command itself, and the **Console** button shows the Agon's text. The VDP forgets console mode when it resets.
+
+Notes: opening the port may reset the VDP (its boot messages appear in the console), so the port stays open until you disconnect and no other program may hold it. A batch must fit in the VDP's memory (a few MB). The SD card cannot be listed, and files cannot be downloaded, renamed or deleted over YMODEM. On Linux the user must be in the `dialout` group.
 
 ## Where the data is
 

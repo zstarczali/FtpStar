@@ -1,5 +1,6 @@
 //! One open connection of any protocol, behind a common set of operations.
 
+use crate::agon::Agon;
 use crate::cbm::Cbm;
 use crate::ftp::Ftp;
 use crate::gdrive::GDrive;
@@ -22,6 +23,7 @@ pub enum Conn {
     GDrive(GDrive),
     NextSd(NextSd),
     Cbm(Cbm),
+    Agon(Agon),
     Local(Local),
 }
 
@@ -45,6 +47,7 @@ impl Conn {
             Conn::GDrive(c) => c.list(path).await,
             Conn::NextSd(c) => c.list(path).await,
             Conn::Cbm(c) => c.list(path).await,
+            Conn::Agon(c) => c.list(path).await,
             Conn::Local(c) => c.list(path).await,
         }
     }
@@ -59,6 +62,7 @@ impl Conn {
             Conn::GDrive(c) => c.mkdir(path).await,
             Conn::NextSd(c) => c.mkdir(path).await,
             Conn::Cbm(c) => c.mkdir(path).await,
+            Conn::Agon(c) => c.mkdir(path).await,
             Conn::Local(c) => c.mkdir(path).await,
         }
     }
@@ -71,6 +75,7 @@ impl Conn {
             Conn::GDrive(c) => return c.remove(path).await,
             Conn::NextSd(c) => return if dir { c.remove_dir(path).await } else { c.remove_file(path).await },
             Conn::Cbm(c) => return c.remove(path).await,
+            Conn::Agon(_) => return Err(crate::agon::send_only()),
             Conn::Local(c) => return c.remove(path).await,
             _ => {}
         }
@@ -122,6 +127,7 @@ impl Conn {
             Conn::GDrive(c) => c.rename(from, to).await,
             Conn::NextSd(c) => c.rename(from, to, dir).await,
             Conn::Cbm(c) => c.rename(from, to).await,
+            Conn::Agon(_) => Err(crate::agon::send_only()),
             Conn::Local(c) => c.rename(from, to).await,
         }
     }
@@ -136,6 +142,7 @@ impl Conn {
             Conn::GDrive(c) => c.download(remote, local, p).await,
             Conn::NextSd(c) => c.download(remote, local, p).await,
             Conn::Cbm(c) => c.download(remote, local, p).await,
+            Conn::Agon(_) => Err(crate::agon::send_only()),
             Conn::Local(c) => c.download(remote, local, p).await,
         }
     }
@@ -150,6 +157,7 @@ impl Conn {
             Conn::GDrive(c) => c.upload(local, remote, p).await,
             Conn::NextSd(c) => c.upload(local, remote, p).await,
             Conn::Cbm(c) => c.upload(local, remote, p).await,
+            Conn::Agon(c) => c.upload(local, remote, p).await,
             Conn::Local(c) => c.upload(local, remote, p).await,
         }
     }
@@ -177,6 +185,7 @@ impl Conn {
             Conn::Ftp(c) => c.close().await,
             Conn::Sftp(c) => c.close().await,
             Conn::Smb(c) => c.close().await,
+            Conn::Agon(c) => c.close().await,
             _ => {}
         }
     }

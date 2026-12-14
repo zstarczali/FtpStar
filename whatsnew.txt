@@ -1,6 +1,20 @@
 FtpStar - What's new
 ====================
 
+Unreleased
+----------
+- Agon Light 2 / Console8 over its USB cable: a new site type,
+  "Agon Light 2 / Console8 (USB serial)". Files and folders dropped on
+  the right pane (or F5) go as one YMODEM-1K batch to a receiver
+  running on the Agon (VDP 2.16 or later: recv, or ymodem -r), with
+  progress, retries and Stop. The serial port is picked from a list
+  (empty = the only CH340 / usbserial port) and stays open until you
+  disconnect, because opening it may reset the VDP. The Agon's SD card
+  cannot be listed: the right pane shows the files sent in the session.
+  With the VDP's console mode (VDU 23,0,254,1 or SET Console 1 on the
+  Agon) FtpStar types cd, mkdir and the receiver command itself, and
+  the Console button shows the Agon's text and sends command lines.
+
 0.9.1
 -----
 - Local AI with Ollama: Settings -> AI -> AI provider -> "Ollama

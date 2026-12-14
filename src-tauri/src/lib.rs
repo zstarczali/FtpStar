@@ -1,5 +1,6 @@
 mod ai;
 mod ollama;
+pub mod agon;
 pub mod archive;
 pub mod cbm;
 mod claude_cli;
@@ -139,6 +140,10 @@ pub fn run() {
             commands::onedrive_device_poll,
             commands::gdrive_sign_in,
             commands::smb_discover,
+            commands::agon_ports,
+            commands::agon_send,
+            commands::agon_console,
+            commands::agon_type,
             commands::gdrive_sign_in_cancel,
             commands::clipboard_files,
             commands::clipboard_text,

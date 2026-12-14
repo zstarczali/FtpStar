@@ -142,7 +142,7 @@ impl Settings {
 pub struct Site {
     pub id: String,
     pub name: String,
-    /// ftp | ftps | ftps-implicit | sftp | s3 | onedrive | gdrive | smb | nextsd | cbm | ultimate
+    /// ftp | ftps | ftps-implicit | sftp | s3 | onedrive | gdrive | smb | nextsd | cbm | ultimate | agon
     pub protocol: String,
     pub host: String,
     /// 0 = the protocol's default
@@ -179,6 +179,12 @@ pub struct Site {
     pub sd_image: String,
     /// Commodore disk image (.d64 / .d71 / .d81)
     pub disk_image: String,
+    /// Agon: serial port ("/dev/cu.usbserial-…", "COM3"); empty = the only CH340 one
+    pub agon_port: String,
+    /// Agon: the receiver program typed in console mode ("recv", "ymodem -r")
+    pub agon_receiver: String,
+    /// Agon: the VDP's console mode is on, so FtpStar types the commands itself
+    pub agon_console: bool,
 }
 
 impl Site {
