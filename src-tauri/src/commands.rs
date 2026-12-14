@@ -330,9 +330,10 @@ pub struct Connected {
 /// Opens a connection. `password` is used when the site has none saved;
 /// `accept_fingerprint` trusts a new SSH host key the user has confirmed.
 #[tauri::command]
-pub async fn connect(state: State<'_, AppState>, site: Site, password: Option<String>, accept_fingerprint: Option<String>) -> Result<Connected, String> {
+pub async fn connect(app: AppHandle, state: State<'_, AppState>, site: Site, password: Option<String>, accept_fingerprint: Option<String>) -> Result<Connected, String> {
     let pass = if site.password.is_empty() { password.unwrap_or_default() } else { site.password.clone() };
     let store = state.store.clone();
+    let id = format!("s{}", state.next.fetch_add(1, Ordering::Relaxed));
     let (conn, mut home) = match site.protocol.as_str() {
         // the Ultimate's files are on its plain FTP server; the REST calls go through `ultimate`
         "ftp" | "ftps" | "ftps-implicit" | "ultimate" => {
@@ -374,6 +375,10 @@ pub async fn connect(state: State<'_, AppState>, site: Site, password: Option<St
             let (c, home) = crate::cbm::Cbm::open(&site.disk_image).await?;
             (Conn::Cbm(c), home)
         }
+        "agon" => {
+            let (c, home) = crate::agon::Agon::open(&site, Some(app.clone()), id.clone()).await?;
+            (Conn::Agon(c), home)
+        }
         "local" => {
             let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(|h| h.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into());
             let (c, home) = crate::local::Local::open(state.store.clone(), &home);
@@ -381,13 +386,12 @@ pub async fn connect(state: State<'_, AppState>, site: Site, password: Option<St
         }
         p => return Err(format!("unknown protocol: {p}")),
     };
-    if !site.remote_dir.trim().is_empty() {
+    if !site.remote_dir.trim().is_empty() && site.protocol != "agon" {
         home = site.remote_dir.trim().to_string();
         if site.protocol == "local" {
             home = crate::local::pane_path(&home);
         }
     }
-    let id = format!("s{}", state.next.fetch_add(1, Ordering::Relaxed));
     state.sessions.lock().unwrap().insert(id.clone(), Arc::new(conn));
     Ok(Connected { session: id, home })
 }
@@ -612,6 +616,109 @@ pub async fn gdrive_sign_in(client_id: String, client_secret: String) -> Result<
 #[tauri::command]
 pub async fn smb_discover() -> Vec<crate::discover::Found> {
     crate::discover::smb_servers(std::time::Duration::from_secs(3)).await
+}
+
+// ───────────────────────────── Agon ─────────────────────────────
+
+/// The serial ports, the ones that look like an Agon (CH340) first.
+#[tauri::command]
+pub async fn agon_ports() -> Vec<crate::agon::PortInfo> {
+    tokio::task::spawn_blocking(crate::agon::ports).await.unwrap_or_default()
+}
+
+fn agon_of(conn: &Conn) -> Result<&crate::agon::Agon, String> {
+    match conn {
+        Conn::Agon(c) => Ok(c),
+        _ => Err("not an Agon".into()),
+    }
+}
+
+/// A file of an Agon batch: on this computer, and where it goes on the Agon.
+#[derive(serde::Deserialize)]
+pub struct AgonFile {
+    local: String,
+    remote: String,
+}
+
+/// The contents of a local file, also one in an archive or a disk image.
+fn read_local(path: &str) -> Result<Vec<u8>, String> {
+    if crate::archive::split(path).is_some_and(|(_, i)| !i.is_empty()) {
+        let tmp = crate::archive::extract_temp(path)?;
+        let r = std::fs::read(&tmp).map_err(|e| format!("{path}: {e}"));
+        if let Some(d) = std::path::Path::new(&tmp).parent() {
+            let _ = std::fs::remove_dir_all(d);
+        }
+        return r;
+    }
+    if let Some((img, name)) = crate::cbm::in_image(path) {
+        return crate::cbm::local_read(&img, |i| i.read_file(&name));
+    }
+    std::fs::read(path).map_err(|e| format!("{path}: {e}"))
+}
+
+/// Sends files to the Agon as one YMODEM batch; progress arrives as `xfer`
+/// events with this `id` (the total of the files).
+#[tauri::command]
+pub async fn agon_send(app: AppHandle, state: State<'_, AppState>, session: String, id: String, files: Vec<AgonFile>) -> Result<u64, String> {
+    let conn = state.conn(&session)?;
+    let agon = agon_of(&conn)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.cancels.lock().unwrap().insert(id.clone(), cancel.clone());
+    let p = Progress::new(Some(app), id.clone(), 0, cancel);
+    let out = tokio::task::spawn_blocking(move || {
+        files.into_iter().map(|f| Ok(crate::agon::Outgoing { data: read_local(&f.local)?, remote: f.remote })).collect::<Result<Vec<_>, String>>()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let r = match out {
+        Ok(out) => agon.send(out, p.clone()).await,
+        Err(e) => Err(e),
+    };
+    p.emit(true);
+    state.cancels.lock().unwrap().remove(&id);
+    r.map(|_| p.done())
+}
+
+/// What the Agon has printed so far (console mode, boot messages).
+#[tauri::command]
+pub fn agon_console(state: State<'_, AppState>, session: String) -> Result<String, String> {
+    let conn = state.conn(&session)?;
+    Ok(agon_of(&conn)?.log_text())
+}
+
+/// Starts a program of the Agon's SD card (console mode), in its folder.
+#[tauri::command]
+pub async fn agon_run(state: State<'_, AppState>, session: String, path: String, args: Option<String>) -> Result<(), String> {
+    let conn = state.conn(&session)?;
+    agon_of(&conn)?.run(&path, args.as_deref().unwrap_or("")).await
+}
+
+/// Resets the Agon; gives the folder MOS is in after the boot.
+#[tauri::command]
+pub async fn agon_reset(state: State<'_, AppState>, session: String) -> Result<String, String> {
+    let conn = state.conn(&session)?;
+    agon_of(&conn)?.reset().await
+}
+
+/// A key that is not a character ("escape", "ctrl-c").
+#[tauri::command]
+pub async fn agon_key(state: State<'_, AppState>, session: String, key: String) -> Result<(), String> {
+    let conn = state.conn(&session)?;
+    tokio::task::spawn_blocking(move || agon_of(&conn)?.key(&key)).await.map_err(|e| e.to_string())?
+}
+
+/// Whether a program (or a typed command) runs on the Agon.
+#[tauri::command]
+pub fn agon_running(state: State<'_, AppState>, session: String) -> Result<bool, String> {
+    let conn = state.conn(&session)?;
+    Ok(agon_of(&conn)?.running())
+}
+
+/// A command line typed on the Agon (console mode).
+#[tauri::command]
+pub async fn agon_type(state: State<'_, AppState>, session: String, line: String) -> Result<(), String> {
+    let conn = state.conn(&session)?;
+    tokio::task::spawn_blocking(move || agon_of(&conn)?.type_line(&line)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -29,7 +29,7 @@
 
 A two-pane file transfer client for **FTP, FTPS, SFTP, SMB (Windows shares, Samba), Amazon S3 (and S3-compatible storage), Microsoft OneDrive and Google Drive**, built with Tauri 2 and Rust. A sibling of [GitStar](https://github.com/zstarczali/GitStar): the same look, the same themes.
 
-Current version **0.9.1** · **[Website and downloads](https://www.c64va.pro/ftpstar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
+Current version **0.9.2** · **[Website and downloads](https://www.c64va.pro/ftpstar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
 
 Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .rpm). MIT-licensed.
 
@@ -45,6 +45,7 @@ Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .
   - Google Drive (My Drive) through the Drive API with browser sign-in (OAuth with PKCE); uploads are resumable, 8 MiB at a time. Google Docs, Sheets, Slides and Drawings download as .docx, .xlsx, .pptx and .png; deleted items go to the Drive bin.
   - ZX Spectrum Next SD card images (the `zxnext.sd` of CSpect, or ZEsarUX) through the bundled [hdfmonkey](https://codeberg.org/chwe/hdfmonkey) (a separate GPL-3.0 program, source in [src-tauri/hdfmonkey](src-tauri/hdfmonkey)): list, upload, download, new folder, delete and rename.
   - **Commodore Ultimate** family (Ultimate 64, Ultimate II+ / II+L, Commodore 64 Ultimate) over the network: the files go over the device's FTP server, and the context menu runs a PRG, starts a CRT, plays a SID or MOD, mounts a D64/G64/D71/G71/D81 on drive A or B, ejects a disk, resets the C64 or reboots the Ultimate through its REST API (firmware 3.11+, with the optional network password). A local file can be run or mounted directly, without uploading it first.
+  - **Agon Light 2 / Console8** over its USB cable (the VDP's CH340 serial port, 115200 baud). With the VDP's console mode the right pane is a real folder view: FtpStar types MOS commands (`cd`, `dir -l`, `mkdir`, `delete`, `rename`) and reads their answers. Uploads go as one YMODEM-1K batch to a receiver it starts in the current folder (`recv`, or envenomator's `ymodem -r`; VDP 2.16+). Downloads go through `ymodem -s` when envenomator's ymodem is installed. Without console mode the Agon is a send-only target. A Console window shows the Agon's text. See [Agon setup](#agon-setup).
   - Commodore disk images (`.d64`, `.d71`, `.d81`), read and written directly: open one like a folder in the local pane or as its own tab, copy files to and from it, delete and rename, see the free blocks, create empty images. A **PETSCII directory editor** draws the directory as a C64 lists it (pixel exact, with the [BESCII](https://codeberg.org/Dmian/font-bescii) font) for directory art, reordering, renaming, file types and the disk name / ID.
 - **Two panes**: local files on the left, the server on the right, a tab for every connection (with a colour per site).
 - **Views**: details, small icons or large icons per pane, with **image thumbnails** (also for files on the server).
@@ -80,6 +81,22 @@ Google Drive sign-in needs your own OAuth client (free):
 2. **OAuth consent screen**: External; add your own Google account as a test user. (While the app is in *Testing* status, Google expires the sign-in after 7 days; publish it *In production* to keep it.)
 3. **Credentials** → **Create credentials** → **OAuth client ID**, application type **Desktop app**.
 4. Copy the **Client ID** and **Client secret** into a Google Drive site in the Site Manager and press **Sign in with a Google account**. The browser opens Google's page and hands the sign-in back to FtpStar on `127.0.0.1`.
+
+## Agon setup
+
+1. Install a receiver on the Agon's SD card: `recv.bin` in `/bin` (from LZ80N-Agon, writes into the current folder), or envenomator's [agon-ymodem](https://github.com/envenomator/agon-ymodem) (`ymodem -r`; its `ymodem -s` also lets FtpStar download). The VDP needs firmware 2.16 or later.
+2. Switch the VDP's console mode on: type `VDU 23 0 254 1` at the Agon's prompt, or put that line in `autoexec.txt` (`SET Console 1` on MOS 3). The VDP forgets it when it resets.
+3. Site Manager → **New** → *Agon Light 2 / Console8 (USB serial)*: pick the serial port (empty = the only CH340 / usbserial port), the start folder, and the receiver command. Tick *Console mode*, and *Downloads too* if `ymodem -s` is installed.
+4. Connect. The right pane lists the Agon's folders (`dir -l`). Double-click, `..` and the path bar change folders. F7, F2 and Del become `mkdir`, `rename` and `delete`; a folder is emptied first. Dropped files go as one batch to the receiver, started in the folder shown. The **Console** button shows the Agon's text and sends command lines.
+
+Without console mode the Agon only receives. Start the receiver in the target folder before sending; the right pane shows only what was sent in the session.
+
+Notes:
+- Opening the port may reset the VDP; its boot messages appear in the console. So the port stays open until you disconnect.
+- FtpStar does not open the port while another program has it open (checked with `lsof` on macOS and Linux).
+- A batch must fit in the VDP's memory (a few MB).
+- Names with spaces, `*` or `?` cannot be given to MOS commands.
+- On Linux the user must be in the `dialout` group.
 
 ## Where the data is
 
