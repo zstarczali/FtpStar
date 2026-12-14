@@ -12,6 +12,8 @@ FtpStar - What's new
   Used for every AI feature: the AI analysis of folder comparisons.
   Thinking models (qwen3, deepseek-r1...) work too: only the answer
   is shown. Token use appears in the AI usage counter.
+- Closing the AI panel or opening a new one stops the request that is
+  still running, so a slow local model does not keep working.
 
 0.9.0
 -----
