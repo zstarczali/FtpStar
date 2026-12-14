@@ -1,6 +1,18 @@
 FtpStar - What's new
 ====================
 
+0.9.1
+-----
+- Local AI with Ollama: Settings -> AI -> AI provider -> "Ollama
+  (local model)". The model runs on this computer (or on a machine
+  of the local network), so no API key is needed, it costs nothing
+  and the text never leaves the machine. The installed models are
+  listed from the Ollama server; the context window (8K-128K tokens)
+  sets how much text the model sees at once, longer input is cut.
+  Used for every AI feature: the AI analysis of folder comparisons.
+  Thinking models (qwen3, deepseek-r1...) work too: only the answer
+  is shown. Token use appears in the AI usage counter.
+
 0.9.0
 -----
 - SMB / Samba: Windows shares, Samba servers and NAS boxes (SMB 2 and

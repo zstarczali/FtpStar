@@ -579,4 +579,13 @@ const EN = {
   "Macen a fiók rövid neve; tartománnyal: TARTOMÁNY\\név": "on a Mac, the account's short name; with a domain: DOMAIN\\name",
   "A szerver nem engedte be ({0}). Add meg a felhasználónevet és a jelszót.": "The server refused the login ({0}). Enter the user name and password.",
   "Bejelentkezés – {0}": "Sign in – {0}",
+  'Ollama (helyi modell)': 'Ollama (local model)',
+  'Modellek lekérdezése…': 'Loading the models…',
+  '{0} telepített modell.': '{0} installed models.',
+  'Nincs telepített modell. Telepítés terminálból, pl.: ollama pull qwen3': 'No model is installed. Install one from a terminal, e.g.: ollama pull qwen3',
+  'Ollama szerver': 'Ollama server',
+  'Az Ollama ezen a gépen (vagy a helyi hálózaton) futtatja a modellt: nem kell API kulcs, nincs költség, és a szöveg nem hagyja el a gépet. Letöltés: ollama.com': 'Ollama runs the model on this computer (or on the local network): no API key, no cost, and the text never leaves the machine. Download: ollama.com',
+  'Kontextus ablak': 'Context window',
+  'Ennyi szöveget lát egyszerre a modell. Nagyobb = hosszabb diff / dokumentum, de több memória és lassabb.': 'How much text the model sees at once. Larger = longer diffs / documents, but more memory and slower.',
+  'Leállítás (Esc)': 'Stop (Esc)',
 };

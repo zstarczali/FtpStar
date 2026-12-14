@@ -59,8 +59,8 @@ export async function aiUsageDlg() {
   const cost = r.all.total.cost_usd;
   const since = new Date(r.all.since).toLocaleString(getLang() === 'en' ? 'en-US' : 'hu-HU');
   const body = h('div.ai-usage-dlg',
-    h('div.desc', L('A számláló az AI válaszokban kapott token-felhasználást adja össze (Claude API, DeepSeek, Claude Code CLI). Számolás kezdete: {0}.',
-      'The counter adds up the token usage reported with every AI answer (Claude API, DeepSeek, Claude Code CLI). Counting since {0}.', since)),
+    h('div.desc', L('A számláló az AI válaszokban kapott token-felhasználást adja össze (Claude API, DeepSeek, Claude Code CLI, Ollama). Számolás kezdete: {0}.',
+      'The counter adds up the token usage reported with every AI answer (Claude API, DeepSeek, Claude Code CLI, Ollama). Counting since {0}.', since)),
     h('table.ai-usage-tbl', h('thead', head), h('tbody',
       models.length ? models.map(([k, c]) => row(k, c)) : h('tr', h('td.dim', { colSpan: 7 }, L('Még nem volt AI kérés.', 'No AI request yet.'))),
       row(L('Összesen', 'Total'), r.all.total, '.tot'),

@@ -1,4 +1,5 @@
 mod ai;
+mod ollama;
 pub mod archive;
 pub mod cbm;
 mod claude_cli;
@@ -148,6 +149,7 @@ pub fn run() {
             commands::ai_test,
             commands::ai_cancel,
             usage::ai_usage,
+            ollama::ollama_models,
             usage::ai_usage_reset,
             update::check_for_update,
             update::download_and_install_update,
