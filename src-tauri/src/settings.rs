@@ -64,13 +64,19 @@ pub struct Settings {
     pub update_skip: String,
     /// AI features on / off (off: no AI provider is ever called)
     pub ai_enabled: bool,
-    /// "anthropic" | "deepseek" | "claude-cli"
+    /// "anthropic" | "deepseek" | "claude-cli" | "ollama"
     pub ai_provider: String,
     pub claude_cli_path: String,
     pub anthropic_api_key: String,
     pub ai_model: String,
     pub deepseek_api_key: String,
     pub deepseek_model: String,
+    /// Ollama server address (empty = http://localhost:11434)
+    pub ollama_url: String,
+    /// Local model run by Ollama, e.g. "qwen3:30b-a3b"
+    pub ollama_model: String,
+    /// Context window asked from Ollama (tokens)
+    pub ollama_ctx: u32,
     /// Language of the AI answers: "hu" | "en"
     pub ai_language: String,
 }
@@ -102,6 +108,9 @@ impl Default for Settings {
             ai_model: "claude-opus-5-5".into(),
             deepseek_api_key: String::new(),
             deepseek_model: "deepseek-flash".into(),
+            ollama_url: String::new(),
+            ollama_model: String::new(),
+            ollama_ctx: crate::ollama::DEFAULT_CTX,
             ai_language: "hu".into(),
         }
     }
@@ -113,12 +122,17 @@ impl Settings {
         match self.ai_provider.as_str() {
             "deepseek" => &self.deepseek_api_key,
             "claude-cli" => &self.claude_cli_path,
+            "ollama" => &self.ollama_url,
             _ => &self.anthropic_api_key,
         }
     }
 
     pub fn ai_model_id(&self) -> &str {
-        if self.ai_provider == "deepseek" { &self.deepseek_model } else { &self.ai_model }
+        match self.ai_provider.as_str() {
+            "deepseek" => &self.deepseek_model,
+            "ollama" => &self.ollama_model,
+            _ => &self.ai_model,
+        }
     }
 }
 
@@ -207,6 +221,7 @@ impl Store {
     pub fn load(dir: PathBuf) -> Self {
         let settings: Settings = load_json(&dir.join("settings.json"));
         apply_timeout(settings.timeout);
+        crate::ollama::set_ctx(settings.ollama_ctx);
         Self {
             settings: Mutex::new(settings),
             sites: Mutex::new(load_json(&dir.join("sites.json"))),
@@ -226,6 +241,7 @@ impl Store {
     pub fn save_settings(&self, s: Settings) -> Result<(), String> {
         save_json(&self.dir.join("settings.json"), &s)?;
         apply_timeout(s.timeout);
+        crate::ollama::set_ctx(s.ollama_ctx);
         *self.settings.lock().unwrap() = s;
         Ok(())
     }

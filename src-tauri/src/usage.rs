@@ -175,6 +175,18 @@ pub fn record_cli(model: &str, v: &Value) {
     record("Claude Code CLI", if model.is_empty() { "default" } else { model }, c);
 }
 
+/// Records an Ollama answer: prompt_eval_count / eval_count are the token counts.
+pub fn record_ollama(model: &str, v: &Value) {
+    record("Ollama", model, Counts {
+        requests: 1,
+        input: n(&v["prompt_eval_count"]),
+        output: n(&v["eval_count"]),
+        cache_write: 0,
+        cache_read: 0,
+        cost_usd: 0.0,
+    });
+}
+
 #[tauri::command]
 pub fn ai_usage() -> Report {
     report()
