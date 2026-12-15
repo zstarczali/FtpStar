@@ -1916,6 +1916,15 @@ async function agonConsoleDlg(tab) {
     } catch (er) { toast(friendly(er), 'err'); } finally { resetBtn.disabled = false; }
   };
   const resetBtn = h('button.btn', { type: 'button', title: t('Az egész Agon újraindítása (eZ80 és VDP) az USB-kábelen át'), on: { click: reset } }, icon('refresh'), t('Újraindítás'));
+  const install = async () => {
+    kitBtn.disabled = true;
+    try {
+      await invoke('agon_install_kit', { session });
+      toast(t('A recv.bin és a sendhex.bin az Agon /bin mappájában van.'), 'ok');
+      if (tab.session === session) listPane(tab, 'remote');
+    } catch (er) { toast(friendly(er), 'err', 12000); } finally { kitBtn.disabled = false; }
+  };
+  const kitBtn = h('button.btn', { type: 'button', disabled: !on || null, title: t('Az FtpStar Agon-programjai (recv.bin, sendhex.bin) a /bin mappába, az USB-kábelen át'), on: { click: install } }, icon('upload'), t('recv és sendhex feltöltése'));
   await modal({
     title: t('Agon konzol – {0}', tab.site.name || 'Agon'),
     wide: true,
@@ -1924,7 +1933,7 @@ async function agonConsoleDlg(tab) {
       h('div.row',
         h('button.btn', { type: 'button', disabled: !on || null, title: t('Escape: leállítja a legtöbb MOS parancsot, a BASIC-et és sok programot'), on: { click: () => key('escape') } }, 'Esc'),
         h('button.btn', { type: 'button', disabled: !on || null, title: t('Ctrl-C (amelyik program figyeli)'), on: { click: () => key('ctrl-c') } }, 'Ctrl-C'),
-        resetBtn),
+        kitBtn, resetBtn),
       h('div.note', icon('info'), on
         ? t('A gépelt sor billentyűleütésként jut az Agonra (a VDP konzol módjában), az Agon szövege ide jön vissza. Átvitel közben ne gépelj. Csak karakterek jutnak át: a billentyűzet-mátrixot olvasó játékok (pl. az LZ80N key() függvénye) innen nem irányíthatók.')
         : t('Az Agon szövegét csak konzol módban küldi a VDP (VDU 23,0,254,1 vagy SET Console 1), és a gépeléshez az oldal beállításaiban is be kell kapcsolni.'))),

@@ -708,6 +708,13 @@ pub fn agon_update(state: State<'_, AppState>, session: String, site: crate::set
     Ok(agon_of(&conn)?.update(&site))
 }
 
+/// Puts recv.bin and sendhex.bin in the Agon's /bin over the cable.
+#[tauri::command]
+pub async fn agon_install_kit(state: State<'_, AppState>, session: String) -> Result<(), String> {
+    let conn = state.conn(&session)?;
+    agon_of(&conn)?.install_kit().await
+}
+
 /// Resets the Agon; gives the folder MOS is in after the boot.
 #[tauri::command]
 pub async fn agon_reset(state: State<'_, AppState>, session: String) -> Result<String, String> {

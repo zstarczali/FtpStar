@@ -19,6 +19,18 @@ FtpStar - What's new
 - Agon: a change of the receiver or of the download program (sendhex
   or ymodem -s) in the site's settings takes effect at once, also on
   an open connection; before, the connected tab kept the old ones.
+- Agon: when the Agon's sendhex is an older one (it prints the file
+  on the Agon's screen), FtpStar puts its own in /bin over the cable,
+  once a session.
+- Agon: the Console window's "Upload recv and sendhex" button puts
+  FtpStar's Agon programs in /bin over the cable.
+- Agon: faster folder view. A folder is listed with one command
+  (dir -l <folder>, no cd before it), and FtpStar goes on as soon as
+  MOS prints its prompt. Uploads end as soon as the receiver is done
+  instead of after a fixed wait.
+- Agon: a missing sendhex is put in /bin by FtpStar itself (with the
+  receiver) at the first download; a missing receiver is reported at
+  once instead of after a minute.
 
 0.9.2
 -----

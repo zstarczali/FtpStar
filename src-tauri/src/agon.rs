@@ -212,8 +212,8 @@ impl Fail {
                 "The Agon did not start sending the file: ymodem -s did not start. If envenomator's ymodem (/bin/ymodem.bin) is not installed, untick \"Download with envenomator's ymodem\" in the site's settings: downloads then use sendhex.",
             ),
             Fail::NoSendhex => tr(
-                "A letöltéshez a sendhex program kell az Agonon, de nincs telepítve. Töltsd fel a sendhex.bin-t (LZ80N-Agon, tools/sendhex.bin) az Agon /bin mappájába, akár az FtpStarral, és próbáld újra.",
-                "Downloading needs the sendhex program on the Agon, and it is not installed. Upload sendhex.bin (LZ80N-Agon, tools/sendhex.bin) to the Agon's /bin folder, with FtpStar itself if you like, then try again.",
+                "A letöltéshez a sendhex program kell az Agonon, és az FtpStar nem tudta feltenni (ehhez a fogadó, pl. a recv kell a /bin mappában). Tedd az SD kártyát a gépbe, és az oldal beállításaiban a „Programok mentése az SD kártyára…” gombbal mentsd rá a programokat.",
+                "Downloading needs the sendhex program on the Agon, and FtpStar could not put it there (that needs the receiver, e.g. recv, in /bin). Put the SD card in the computer and save the programs on it with \"Save the programs to the SD card…\" in the site's settings.",
             ),
             Fail::Corrupt(m) => tr(&format!("A fájl nem jött át épen ({m}). Próbáld újra."), &format!("The file did not arrive intact ({m}). Try again.")),
             Fail::Running => running_message(),
@@ -276,6 +276,9 @@ impl<'a> Sender<'a> {
     pub fn wait_start(&mut self, within: Duration) -> Result<(), Fail> {
         let end = Instant::now() + within;
         let mut quiet = Instant::now();
+        // in console mode: MOS refused the receiver ("Invalid command") and
+        // printed its prompt again: no use waiting
+        let mut raw: Vec<u8> = vec![];
         loop {
             if (self.cancel)() {
                 return Err(Fail::Cancelled);
@@ -284,7 +287,16 @@ impl<'a> Sender<'a> {
             if now >= end {
                 return Err(Fail::NoReceiver);
             }
-            let Some(b) = self.byte(end.min(now + Duration::from_millis(100)))? else { continue };
+            let Some(b) = self.byte(end.min(now + Duration::from_millis(100)))? else {
+                if !raw.is_empty() && quiet.elapsed() >= self.t.prompt_quiet {
+                    let lines = screen_lines(&raw);
+                    if lines.last().is_some_and(|l| prompt_cwd(l).is_some()) && lines.iter().any(|l| l.contains("Invalid command") || l.contains("not found")) {
+                        return Err(Fail::NoReceiver);
+                    }
+                }
+                continue;
+            };
+            raw.push(b);
             if b == CRC && quiet.elapsed() >= self.t.silence {
                 match self.byte(Instant::now() + self.t.alone)? {
                     None => return Ok(()),
@@ -452,7 +464,9 @@ impl Sender<'_> {
             if (self.cancel)() {
                 return Err(Fail::Cancelled);
             }
-            match self.byte(Instant::now() + self.t.prompt_quiet)? {
+            // after the prompt ("/folder *") MOS waits for keys: a short gap is enough
+            let gap = if raw.last() == Some(&b'*') { self.t.prompt_quiet.min(Duration::from_millis(15)) } else { self.t.prompt_quiet };
+            match self.byte(Instant::now() + gap)? {
                 Some(b) => {
                     raw.push(b);
                     (self.log)(&[b]);
@@ -491,9 +505,18 @@ impl Sender<'_> {
     }
 
     /// The entries of a folder (`dir -l` in it).
+    /// One command (`dir -l <path>`, no `cd`); if MOS does not list it that
+    /// way, `cd` and `dir -l` as before (and its message for a missing folder).
     pub fn dir(&mut self, path: &str) -> Result<Vec<Entry>, Fail> {
-        self.cd(path)?;
-        let r = self.command("dir -l")?;
+        check_arg(path)?;
+        let mut r = self.command(&format!("dir -l {path}"))?;
+        // (its "Directory:" line must name the folder itself: not a listing of
+        // the folder as a pattern, in its parent)
+        let listed = r.lines.iter().filter_map(|l| l.trim().strip_prefix("Directory:")).any(|d| same_path(d.trim(), path));
+        if !listed {
+            self.cd(path)?;
+            r = self.command("dir -l")?;
+        }
         let mut v: Vec<Entry> = r.lines.iter().filter_map(|l| parse_dir_line(l)).collect();
         sort_entries(&mut v);
         Ok(v)
@@ -1531,19 +1554,32 @@ impl Agon {
         let remote = remote.to_string();
         let pp = p.clone();
         if !self.cfg().ymodem_send {
-            let data = self
-                .with_line(Some(p.clone()), move |s| {
+            let get = |remote: String, pp: Progress| {
+                self.with_line(Some(p.clone()), move |s| {
                     let mut size = |n: u64| pp.set_total(n);
                     let mut got = |n: u64| {
                         let _ = pp.add(n);
                     };
-                    s.sendhex(&remote, &mut size, &mut got)
+                    match s.sendhex(&remote, &mut size, &mut got) {
+                        Err(Fail::NoSendhex) => Ok(None),
+                        r => r.map(Some),
+                    }
                 })
-                .await?;
-            let (data, current) = data;
+            };
+            let (data, current) = match get(remote.clone(), pp.clone()).await? {
+                Some(r) => r,
+                None => {
+                    // not installed: FtpStar puts its own in /bin (with the
+                    // receiver) and tries again
+                    self.update_sendhex(false).await.map_err(|e| format!("{}\n{e}", self.fail(Fail::NoSendhex)))?;
+                    get(remote, pp).await?.ok_or_else(|| self.fail(Fail::NoSendhex))?
+                }
+            };
             tokio::fs::write(local, data).await.map_err(|e| format!("{local}: {e}"))?;
             if !current && !self.sendhex_updated.swap(true, Ordering::Relaxed) {
-                self.update_sendhex(p).await;
+                if let Err(e) = self.update_sendhex(true).await {
+                    self.log.push_text(&format!("[FtpStar] sendhex: {e}\n"));
+                }
             }
             return Ok(());
         }
@@ -1578,12 +1614,31 @@ impl Agon {
     /// Puts FtpStar's own sendhex in /bin over the cable (with the receiver):
     /// the Agon's older one draws every hex line on its screen. Once a session;
     /// a failure only goes to the log.
-    async fn update_sendhex(&self, p: Progress) {
-        let Some((_, bin)) = KIT.iter().find(|(n, _)| *n == "sendhex.bin") else { return };
-        self.log.push_text(&tr("\n[FtpStar] az Agon sendhex programja régi (kiírja a képernyőre a fájlt): az FtpStar a sajátját teszi a /bin mappába\n", "\n[FtpStar] the Agon's sendhex is an old one (it prints the file on the screen): FtpStar puts its own in /bin\n"));
-        if let Err(e) = self.send(vec![Outgoing { remote: "/bin/sendhex.bin".into(), data: bin.to_vec() }], p).await {
-            self.log.push_text(&format!("[FtpStar] sendhex: {e}\n"));
+    async fn update_sendhex(&self, old: bool) -> Result<(), String> {
+        let p = Progress::new(None, String::new(), 0, Arc::new(AtomicBool::new(false)));
+        let Some((_, bin)) = KIT.iter().find(|(n, _)| *n == "sendhex.bin") else { return Ok(()) };
+        self.log.push_text(&if old {
+            tr("\n[FtpStar] az Agon sendhex programja régi (kiírja a képernyőre a fájlt): az FtpStar a sajátját teszi a /bin mappába\n", "\n[FtpStar] the Agon's sendhex is an old one (it prints the file on the screen): FtpStar puts its own in /bin\n")
+        } else {
+            tr("\n[FtpStar] nincs sendhex az Agonon: az FtpStar a sajátját teszi a /bin mappába\n", "\n[FtpStar] the Agon has no sendhex: FtpStar puts its own in /bin\n")
+        });
+        self.sendhex_updated.store(true, Ordering::Relaxed);
+        self.mkdir("/bin").await?;
+        self.send(vec![Outgoing { remote: "/bin/sendhex.bin".into(), data: bin.to_vec() }], p).await
+    }
+
+    /// Puts FtpStar's Agon programs (recv.bin, sendhex.bin) in /bin over the
+    /// cable, with the receiver (console mode).
+    pub async fn install_kit(&self) -> Result<(), String> {
+        if !self.cfg().console {
+            return Err(tr("Ehhez kapcsold be a konzol módot az oldal beállításaiban.", "Switch console mode on in the site's settings for this."));
         }
+        let p = Progress::new(None, String::new(), 0, Arc::new(AtomicBool::new(false)));
+        let files = KIT.iter().map(|(n, b)| Outgoing { remote: format!("/bin/{n}"), data: b.to_vec() }).collect();
+        self.mkdir("/bin").await?;
+        self.send(files, p).await?;
+        self.sendhex_updated.store(true, Ordering::Relaxed);
+        Ok(())
     }
 
     pub async fn upload(&self, local: &str, remote: &str, p: Progress) -> Result<(), String> {
@@ -2331,13 +2386,18 @@ pub mod tests {
                         out = "Invalid directory\r\n".into();
                     }
                 }
-                ["dir", "-l"] => {
-                    out = format!("Volume: BOOT-AGON\r\nDirectory: {cwd}\r\n\r\n");
-                    let prefix = if cwd == "/" { "/".to_string() } else { format!("{cwd}/") };
-                    for (p, v) in fs.iter().filter(|(p, _)| fs_parent(p) == cwd && p.starts_with(&prefix)) {
+                ["dir", "-l", ..] if words.len() <= 3 => {
+                    let at = words.get(2).map(|p| abs(&cwd, p)).filter(|p| !p.is_empty()).unwrap_or_else(|| cwd.clone());
+                    if at != "/" && !matches!(fs.get(&at), Some(None)) {
+                        out = "No such file or directory\r\n".into();
+                    } else {
+                    out = format!("Volume: BOOT-AGON\r\nDirectory: {at}\r\n\r\n");
+                    let prefix = if at == "/" { "/".to_string() } else { format!("{at}/") };
+                    for (p, v) in fs.iter().filter(|(p, _)| fs_parent(p) == at && p.starts_with(&prefix)) {
                         let name = &p[prefix.len()..];
                         let (d, size) = match v { None => ('D', 0), Some(b) => (' ', b.len()) };
                         out += &format!("\x112026/12/14\t20:21 {d}{size:>11} \x11{name}\n\r");
+                    }
                     }
                 }
                 ["mkdir", p] => {
@@ -2359,7 +2419,7 @@ pub mod tests {
                     let (a, b) = (abs(&cwd, a), abs(&cwd, b));
                     match fs.remove(&a) { Some(v) => { fs.insert(b, v); } None => out = "File not found\r\n".into() }
                 }
-                ["recv"] => {
+                ["recv"] if !fs.contains_key("/test-no-recv") => {
                     l.write(b"Receiving... Copyright (C) nobody\r\n").unwrap();
                     let (files, _) = fake_receiver(&mut l, Behaviour::default());
                     for (n, d) in files {
@@ -2542,7 +2602,7 @@ pub mod tests {
         a.close().await;
         drop(a);
         let (fs, typed) = mos.join().unwrap();
-        assert!(typed.contains(&"dir -l".to_string()) && typed.contains(&"recv".to_string()) && typed.contains(&"ymodem -s a.bin".to_string()), "{typed:?}");
+        assert!(typed.contains(&"dir -l /games".to_string()) && typed.contains(&"recv".to_string()) && typed.contains(&"ymodem -s a.bin".to_string()), "{typed:?}");
         assert!(typed.contains(&"delete /games/old/x.bin".to_string()) && typed.contains(&"delete /games/old".to_string()));
         assert!(!fs.contains_key("/games/old"));
     }
@@ -2556,17 +2616,28 @@ pub mod tests {
         fs.insert("/games/e f.txt".into(), Some(b"hi\r\n".to_vec()));
         fs.insert("/games/bad.bin".into(), Some(vec![1, 2, 3]));
         fs.insert("/autoexec.txt".into(), Some(vec![]));
-        let (a, mos) = console_agon_with(fs.clone(), false, false);
+        let (a, mos0) = console_agon_with(fs.clone(), false, false);
         let dir = std::env::temp_dir().join(format!("ftpstar-agon3-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let local = dir.join("x").display().to_string();
 
-        // not installed: MOS says "Invalid command"
-        let e = a.download("/games/a.bin", &local, progress()).await.unwrap_err();
-        assert!(e.contains("sendhex") && e.contains("/bin"), "{e}");
+        // not installed, and no receiver to put it there: MOS says "Invalid command"
+        let mut none = fs.clone();
+        none.insert("/test-no-recv".into(), Some(vec![]));
+        let (b, mos) = console_agon_with(none, false, false);
+        let e = b.download("/games/a.bin", &local, progress()).await.unwrap_err();
+        assert!(e.contains("sendhex") && e.contains("SD"), "{e}");
+        b.close().await;
+        drop(b);
+        mos.join().unwrap();
+
+        // not installed: FtpStar puts its own in /bin and gets the file
+        a.download("/games/e f.txt", &local, progress()).await.unwrap();
+        assert_eq!(std::fs::read(&local).unwrap(), b"hi\r\n");
         a.close().await;
         drop(a);
-        mos.join().unwrap();
+        let (got, _) = mos0.join().unwrap();
+        assert_eq!(got.get("/bin/sendhex.bin").cloned().flatten().as_deref(), Some(KIT[1].1));
 
         fs.insert("/bin".into(), None);
         fs.insert("/bin/sendhex.bin".into(), Some(vec![0; 10]));
@@ -2588,8 +2659,11 @@ pub mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         a.close().await;
         drop(a);
-        let (_, typed) = mos.join().unwrap();
+        let (fs, typed) = mos.join().unwrap();
         assert!(typed.contains(&"(sendhex) /games/a.bin".to_string()), "{typed:?}");
+        // the fake one is old (no "sendhex: " line): FtpStar put its own in /bin, once
+        assert_eq!(fs.get("/bin/sendhex.bin").cloned().flatten().as_deref(), Some(KIT[1].1));
+        assert_eq!(typed.iter().filter(|l| *l == "recv").count(), 1, "{typed:?}");
     }
 
     #[tokio::test]
@@ -2612,6 +2686,20 @@ pub mod tests {
         a.close().await;
         drop(a);
         mos.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn kit_goes_to_bin_over_the_cable() {
+        let mut fs = Fs::new();
+        fs.insert("/games".into(), None);
+        let (a, mos) = console_agon_with(fs, false, false);
+        a.install_kit().await.unwrap();
+        a.close().await;
+        drop(a);
+        let (fs, _) = mos.join().unwrap();
+        for (n, b) in KIT {
+            assert_eq!(fs.get(&format!("/bin/{n}")).cloned().flatten().as_deref(), Some(*b), "{n}");
+        }
     }
 
     #[tokio::test]
