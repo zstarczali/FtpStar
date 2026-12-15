@@ -28,6 +28,12 @@ FtpStar - What's new
   (dir -l <folder>, no cd before it), and FtpStar goes on as soon as
   MOS prints its prompt. Uploads end as soon as the receiver is done
   instead of after a fixed wait.
+- Agon: Copy and Paste within the Agon copies on the Agon itself (MOS
+  copy), without passing the file through this computer; Cut and
+  Paste was already a rename there. A copy in the same folder is named
+  name_copy.bin (MOS takes no spaces).
+- Dragging items onto a folder (or "..") in the remote pane moves them
+  on the server (on the Agon: rename), for every connection type.
 - Agon: an empty target folder means the root (/), not the folder MOS
   happens to be in.
 - Agon: a missing sendhex is put in /bin by FtpStar itself (with the

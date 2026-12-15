@@ -708,6 +708,13 @@ pub fn agon_update(state: State<'_, AppState>, session: String, site: crate::set
     Ok(agon_of(&conn)?.update(&site))
 }
 
+/// A file copied on the Agon itself (MOS copy), not through this computer.
+#[tauri::command]
+pub async fn agon_copy(state: State<'_, AppState>, session: String, from: String, to: String) -> Result<(), String> {
+    let conn = state.conn(&session)?;
+    agon_of(&conn)?.copy(&from, &to).await
+}
+
 /// Puts recv.bin and sendhex.bin in the Agon's /bin over the cable.
 #[tauri::command]
 pub async fn agon_install_kit(state: State<'_, AppState>, session: String) -> Result<(), String> {

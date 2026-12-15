@@ -1541,6 +1541,28 @@ impl Agon {
         .await
     }
 
+    /// A file copied on the Agon itself (MOS `copy`), checked in the target folder.
+    pub async fn copy(&self, from: &str, to: &str) -> Result<(), String> {
+        if !self.cfg().console {
+            return Err(send_only());
+        }
+        let (from, to) = (from.trim_end_matches('/').to_string(), to.trim_end_matches('/').to_string());
+        self.with_line(None, move |s| {
+            check_arg(&from)?;
+            check_arg(&to)?;
+            if s.dir(&parent(&to))?.iter().any(|e| e.name.eq_ignore_ascii_case(base_name(&to))) {
+                return Err(Fail::Mos(tr(&format!("már létezik: {to}"), &format!("already exists: {to}"))));
+            }
+            let r = s.command(&format!("copy {from} {to}"))?;
+            if s.dir(&parent(&to))?.iter().any(|e| e.name.eq_ignore_ascii_case(base_name(&to))) {
+                Ok(())
+            } else {
+                Err(Fail::Mos(if r.lines.is_empty() { tr(&format!("nem másolható: {from}"), &format!("cannot copy {from}")) } else { r.text() }))
+            }
+        })
+        .await
+    }
+
     /// A file of the Agon, received here (console mode only): with `sendhex`,
     /// or with `ymodem -s` when the site says envenomator's ymodem is there.
     pub async fn download(&self, remote: &str, local: &str, p: Progress) -> Result<(), String> {
@@ -2411,6 +2433,15 @@ pub mod tests {
                     // MOS 3.0.2: a folder with files in it, or the folder it is in
                     if has_kids || p == cwd { out = "Access denied or directory full\r\n".into() } else if fs.remove(&p).is_none() { out = "File not found\r\n".into() }
                 }
+                ["copy", a, b] => {
+                    let (a, b) = (abs(&cwd, a), abs(&cwd, b));
+                    match fs.get(&a).cloned() {
+                        Some(Some(v)) if matches!(fs.get(&fs_parent(&b)), Some(None)) || fs_parent(&b) == "/" => {
+                            fs.insert(b, Some(v));
+                        }
+                        _ => out = "File not found\r\n".into(),
+                    }
+                }
                 ["rename", a, b] => {
                     let (a, b) = (abs(&cwd, a), abs(&cwd, b));
                     match fs.remove(&a) { Some(v) => { fs.insert(b, v); } None => out = "File not found\r\n".into() }
@@ -2682,6 +2713,23 @@ pub mod tests {
         a.close().await;
         drop(a);
         mos.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn copy_on_the_agon() {
+        let mut fs = Fs::new();
+        fs.insert("/games".into(), None);
+        fs.insert("/games/a.bin".into(), Some(vec![5; 300]));
+        fs.insert("/other".into(), None);
+        let (a, mos) = console_agon_with(fs, false, false);
+        a.copy("/games/a.bin", "/other/a.bin").await.unwrap();
+        assert!(a.copy("/games/a.bin", "/other/a.bin").await.unwrap_err().contains("/other/a.bin"));
+        assert!(a.copy("/games/none.bin", "/other/none.bin").await.is_err());
+        a.close().await;
+        drop(a);
+        let (fs, typed) = mos.join().unwrap();
+        assert_eq!(fs.get("/other/a.bin").cloned().flatten(), Some(vec![5; 300]));
+        assert!(!typed.iter().any(|l| l.starts_with("sendhex") || l == "recv"), "{typed:?}");
     }
 
     #[tokio::test]
