@@ -1,6 +1,39 @@
 FtpStar - What's new
 ====================
 
+0.9.3
+-----
+- Agon: downloads are much faster. sendhex now switches the Agon's
+  screen off (VDU 21) while the hex lines go out: in console mode the
+  VDP still sends every byte over USB, but no longer draws and
+  scrolls them. Copy the new sendhex.bin to the Agon's /bin.
+- Agon: the site's settings list the setup steps, and a button saves
+  recv.bin and sendhex.bin to the SD card's /bin folder (FtpStar
+  carries them), and can add VDU 23 0 254 1 to autoexec.txt, once.
+- Agon: when "Download with envenomator's ymodem" is ticked but
+  ymodem is not installed (MOS says "Invalid command"), the download
+  stops with a clear message instead of typing YMODEM's C letters at
+  the prompt.
+- Opening a remote file for editing (double-click) now shows the
+  error when the download fails, not only in the transfer queue.
+- Agon: a change of the receiver or of the download program (sendhex
+  or ymodem -s) in the site's settings takes effect at once, also on
+  an open connection; before, the connected tab kept the old ones.
+- Agon: when the Agon's sendhex is an older one (it prints the file
+  on the Agon's screen), FtpStar puts its own in /bin over the cable,
+  once a session.
+- Agon: the Console window's "Upload recv and sendhex" button puts
+  FtpStar's Agon programs in /bin over the cable.
+- Agon: faster folder view. A folder is listed with one command
+  (dir -l <folder>, no cd before it), and FtpStar goes on as soon as
+  MOS prints its prompt. Uploads end as soon as the receiver is done
+  instead of after a fixed wait.
+- Agon: an empty target folder means the root (/), not the folder MOS
+  happens to be in.
+- Agon: a missing sendhex is put in /bin by FtpStar itself (with the
+  receiver) at the first download; a missing receiver is reported at
+  once instead of after a minute.
+
 0.9.2
 -----
 - Agon Light 2 / Console8 over its USB cable: a new site type,

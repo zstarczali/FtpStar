@@ -29,7 +29,7 @@
 
 A two-pane file transfer client for **FTP, FTPS, SFTP, SMB (Windows shares, Samba), Amazon S3 (and S3-compatible storage), Microsoft OneDrive and Google Drive**, built with Tauri 2 and Rust. A sibling of [GitStar](https://github.com/zstarczali/GitStar): the same look, the same themes.
 
-Current version **0.9.2** · **[Website and downloads](https://www.c64va.pro/ftpstar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
+Current version **0.9.3** · **[Website and downloads](https://www.c64va.pro/ftpstar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
 
 Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .rpm). MIT-licensed.
 
@@ -84,10 +84,12 @@ Google Drive sign-in needs your own OAuth client (free):
 
 ## Agon setup
 
-1. Install a receiver on the Agon's SD card: `recv.bin` in `/bin` (from LZ80N-Agon, writes into the current folder), or envenomator's [agon-ymodem](https://github.com/envenomator/agon-ymodem) (`ymodem -r`; its `ymodem -s` also lets FtpStar download). The VDP needs firmware 2.16 or later.
-2. Switch the VDP's console mode on: type `VDU 23 0 254 1` at the Agon's prompt, or put that line in `autoexec.txt` (`SET Console 1` on MOS 3). The VDP forgets it when it resets.
-3. Site Manager → **New** → *Agon Light 2 / Console8 (USB serial)*: pick the serial port (empty = the only CH340 / usbserial port), the start folder, and the receiver command. Tick *Console mode*, and *Downloads too* if `ymodem -s` is installed.
-4. Connect. The right pane lists the Agon's folders (`dir -l`). Double-click, `..` and the path bar change folders. F7, F2 and Del become `mkdir`, `rename` and `delete`; a folder is emptied first. Dropped files go as one batch to the receiver, started in the folder shown. The **Console** button shows the Agon's text and sends command lines.
+1. The Agon needs VDP firmware 2.16 or later (for receiving YMODEM).
+2. Put the Agon's SD card in the computer. In the Agon site's settings, **Save the programs to the SD card…** writes `bin/recv.bin` (uploads) and `bin/sendhex.bin` (downloads), and with its tick box adds `VDU 23 0 254 1` to `autoexec.txt` (once). The programs come from LZ80N-Agon's `tools` folder. envenomator's [agon-ymodem](https://github.com/envenomator/agon-ymodem) works too (`ymodem -r`, and `ymodem -s` for downloads).
+3. Connect the USB-C socket of the Agon's VDP (CH340, 115200 baud) to the computer.
+4. Switch the VDP's console mode on: type `VDU 23 0 254 1` at the Agon's prompt (`SET Console 1` on MOS 3). The VDP forgets it when it resets, so put the line in `autoexec.txt` too.
+5. Site Manager → **New** → *Agon Light 2 / Console8 (USB serial)*: pick the serial port (empty = the only CH340 / usbserial port), the start folder, and the receiver command (`recv`). Tick *Console mode*; tick the ymodem option only if you download with `ymodem -s` instead of `sendhex`.
+6. Connect while the Agon waits at its prompt (no program running). The right pane lists the Agon's folders (`dir -l`). Double-click, `..` and the path bar change folders. F7, F2 and Del become `mkdir`, `rename` and `delete`; a folder is emptied first. Dropped files go as one batch to the receiver, started in the folder shown. The **Console** button shows the Agon's text and sends command lines.
 
 Without console mode the Agon only receives. Start the receiver in the target folder before sending; the right pane shows only what was sent in the session.
 
