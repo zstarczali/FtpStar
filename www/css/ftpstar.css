@@ -122,6 +122,10 @@ body.dragging, body.dragging * { cursor: copy !important; }
 .sm-form .row .inp { flex: 1; min-width: 0; }
 .sm-form > .note { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-faint); }
 .sm-form > .note svg.i { width: 13px; height: 13px; }
+.sm-form > .agon-steps { font-size: 11.5px; color: var(--text-dim, var(--text-faint)); line-height: 1.45; }
+.sm-form > .agon-steps ol { margin: 4px 0 0; padding-left: 20px; }
+.sm-form > .agon-steps li { margin: 2px 0; }
+.sm-form > .agon-steps .agon-kit { margin: 5px 0 3px; gap: 10px; align-items: center; flex-wrap: wrap; }
 .sm-colors { display: flex; gap: 6px; }
 .sm-color { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); padding: 0; display: flex; align-items: center; justify-content: center; color: var(--text-faint); }
 .sm-color svg.i { width: 12px; height: 12px; }

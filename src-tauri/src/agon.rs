@@ -142,7 +142,7 @@ impl Default for Timing {
             reply: Duration::from_secs(5),
             next: Duration::from_secs(10),
             retries: 10,
-            prompt_quiet: Duration::from_millis(150),
+            prompt_quiet: Duration::from_millis(80),
             command: Duration::from_secs(10),
             poll: Duration::from_secs(3),
             launch: Duration::from_millis(1500),
@@ -208,8 +208,8 @@ impl Fail {
                 &format!("This name cannot be given on the MOS command line (it has a space, * or ?, or is not ASCII): {n}"),
             ),
             Fail::NoSender => tr(
-                "Az Agon nem kezdte el küldeni a fájlt. Telepítve van az envenomator-féle ymodem (/bin/ymodem.bin), és ismeri a -s kapcsolót?",
-                "The Agon did not start sending the file. Is envenomator's ymodem (/bin/ymodem.bin) installed, with the -s option?",
+                "Az Agon nem kezdte el küldeni a fájlt: az ymodem -s nem indult el. Ha nincs fent envenomator ymodem programja (/bin/ymodem.bin), vedd ki az oldal beállításaiban a „Letöltés envenomator ymodem programjával” pipát: akkor a letöltés a sendhex-szel megy.",
+                "The Agon did not start sending the file: ymodem -s did not start. If envenomator's ymodem (/bin/ymodem.bin) is not installed, untick \"Download with envenomator's ymodem\" in the site's settings: downloads then use sendhex.",
             ),
             Fail::NoSendhex => tr(
                 "A letöltéshez a sendhex program kell az Agonon, de nincs telepítve. Töltsd fel a sendhex.bin-t (LZ80N-Agon, tools/sendhex.bin) az Agon /bin mappájába, akár az FtpStarral, és próbáld újra.",
@@ -374,6 +374,38 @@ impl<'a> Sender<'a> {
         }
     }
 
+    /// Reads until MOS prints its prompt and nothing comes after it (at most
+    /// `max`): a program typed at the prompt has ended.
+    pub fn wait_prompt(&mut self, max: Duration) -> Result<(), Fail> {
+        let end = Instant::now() + max;
+        let mut raw = vec![];
+        while Instant::now() < end && !(self.cancel)() {
+            match self.byte(end.min(Instant::now() + self.t.prompt_quiet))? {
+                Some(b) => {
+                    (self.log)(&[b]);
+                    raw.push(b);
+                }
+                None if screen_lines(&raw).last().is_some_and(|l| prompt_cwd(l).is_some()) => return Ok(()),
+                None => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Like `settle`, and returns what came.
+    pub fn settle_text(&mut self, quiet: Duration, max: Duration) -> Result<Vec<u8>, Fail> {
+        let end = Instant::now() + max;
+        let mut got = vec![];
+        while let Some(b) = self.byte(end.min(Instant::now() + quiet))? {
+            (self.log)(&[b]);
+            got.push(b);
+            if Instant::now() >= end {
+                break;
+            }
+        }
+        Ok(got)
+    }
+
     /// A command line typed in console mode (printable ASCII only, then Enter);
     /// waits until the Agon has answered.
     pub fn type_line(&mut self, line: &str, wait: bool) -> Result<(), Fail> {
@@ -410,7 +442,8 @@ impl Sender<'_> {
     /// Types a command at the MOS prompt (console mode) and reads what it
     /// prints until the prompt ("<folder> *") is back and nothing follows.
     pub fn command(&mut self, line: &str) -> Result<Reply, Fail> {
-        self.settle(self.t.prompt_quiet, Duration::from_secs(2))?;
+        // what is still coming (the rest of the last answer); the idle line is quiet
+        self.settle(self.t.prompt_quiet / 2, Duration::from_secs(2))?;
         self.link.write(&keys(line))?;
         let start = Instant::now();
         let mut last = Instant::now();
@@ -575,7 +608,10 @@ impl Sender<'_> {
     /// the prompt, reads the name as key presses, then prints
     /// `#SENDHEX <size>`, the bytes in hex (32 a line), `#END <CRC-32>` (or
     /// `#ERR <message>`), and MOS prints its prompt again.
-    pub fn sendhex(&mut self, path: &str, size: &mut dyn FnMut(u64), got: &mut dyn FnMut(u64)) -> Result<Vec<u8>, Fail> {
+    /// Also says whether it is FtpStar's own (it names the file before
+    /// `#SENDHEX` and keeps the screen off meanwhile); an older one draws the
+    /// hex lines on the Agon's screen, which is slow.
+    pub fn sendhex(&mut self, path: &str, size: &mut dyn FnMut(u64), got: &mut dyn FnMut(u64)) -> Result<(Vec<u8>, bool), Fail> {
         if path.is_empty() || path.bytes().any(|b| !(0x20..0x7F).contains(&b)) {
             return Err(Fail::BadName(path.to_string()));
         }
@@ -588,6 +624,7 @@ impl Sender<'_> {
         let mut want: Option<u64> = None;
         let mut line: Vec<u8> = vec![];
         let mut last = Instant::now();
+        let mut current = false;
         let crc = loop {
             if (self.cancel)() {
                 // it does not read keys while it sends: let it finish
@@ -632,6 +669,7 @@ impl Sender<'_> {
                 got(bytes.len() as u64);
                 data.extend(bytes);
             } else {
+                current |= text.starts_with("sendhex: ");
                 (self.log)(format!("{text}\r\n").as_bytes());
             }
         };
@@ -644,7 +682,7 @@ impl Sender<'_> {
         if crc32(&data) != crc {
             return Err(Fail::Corrupt(tr("CRC-hiba", "CRC error")));
         }
-        Ok(data)
+        Ok((data, current))
     }
 
     /// Waits until `sendhex` runs: it reads the key presses from its start on,
@@ -1132,7 +1170,8 @@ fn running_message() -> String {
 
 pub struct Agon {
     link: Line,
-    cfg: Config,
+    /// (the receiver and the download program change with the site's settings)
+    cfg: Mutex<Config>,
     opened: Arc<Mutex<Instant>>,
     busy: Arc<Busy>,
     /// without console mode: the files sent in this session (full path, size, time)
@@ -1141,6 +1180,8 @@ pub struct Agon {
     dirs: Mutex<Vec<String>>,
     log: Arc<Log>,
     stop: Arc<AtomicBool>,
+    /// an old sendhex was replaced (or tried) in this session
+    sendhex_updated: AtomicBool,
     pub timing: Timing,
 }
 
@@ -1261,33 +1302,51 @@ impl Agon {
             r => r.to_string(),
         };
         let cfg = Config { port, home: set.clone().unwrap_or_else(|| "/".into()), receiver, console: site.agon_console, ymodem_send: site.agon_ymodem_send };
-        let mut a = Self::with_link(Box::new(link), cfg, Arc::new(Log::new(app, session)));
-        register(&a.cfg.port, &a.link);
-        a.log.push_text(&tr(&format!("[FtpStar] {} megnyitva, 115200 8N1\n", a.cfg.port), &format!("[FtpStar] {} open, 115200 8N1\n", a.cfg.port)));
-        if a.cfg.console && set.is_none() {
+        let (port, console) = (cfg.port.clone(), cfg.console);
+        let a = Self::with_link(Box::new(link), cfg, Arc::new(Log::new(app, session)));
+        register(&port, &a.link);
+        a.log.push_text(&tr(&format!("[FtpStar] {port} megnyitva, 115200 8N1\n"), &format!("[FtpStar] {port} open, 115200 8N1\n")));
+        if console && set.is_none() {
             // no target folder: the folder MOS is in (Enter shows the prompt)
             if let Ok(r) = a.with_line(None, |s| s.command("")).await {
-                a.cfg.home = r.cwd;
+                a.cfg.lock().unwrap().home = r.cwd;
             }
         }
-        let home = a.cfg.home.clone();
+        let home = a.cfg().home;
         Ok((a, home))
     }
 
     pub fn with_link(link: Box<dyn Link>, cfg: Config, log: Arc<Log>) -> Self {
         let a = Self {
             link: Arc::new(Mutex::new(link)),
-            cfg,
+            cfg: Mutex::new(cfg),
             opened: Arc::new(Mutex::new(Instant::now())),
             busy: Arc::new(Busy::default()),
             sent: Mutex::new(vec![]),
             dirs: Mutex::new(vec![]),
             log,
             stop: Arc::new(AtomicBool::new(false)),
+            sendhex_updated: AtomicBool::new(false),
             timing: Timing::default(),
         };
         a.monitor();
         a
+    }
+
+    fn cfg(&self) -> Config {
+        self.cfg.lock().unwrap().clone()
+    }
+
+    /// The site's settings changed while connected: the receiver and the
+    /// download program take effect at once. Console mode and the port need a
+    /// new connection: returns whether one is needed.
+    pub fn update(&self, site: &Site) -> bool {
+        let mut c = self.cfg.lock().unwrap();
+        let receiver = site.agon_receiver.trim();
+        c.receiver = if receiver.is_empty() { "recv".into() } else { receiver.to_string() };
+        c.ymodem_send = site.agon_ymodem_send;
+        let port = site.agon_port.trim();
+        site.agon_console != c.console || (!port.is_empty() && port != c.port)
     }
 
     /// Logs what the Agon sends while no transfer or command is running.
@@ -1323,7 +1382,7 @@ impl Agon {
     }
 
     fn fail(&self, e: Fail) -> String {
-        let m = e.message(&self.cfg.port, &self.cfg.receiver, self.cfg.console);
+        let m = e.message(&self.cfg().port, &self.cfg().receiver, self.cfg().console);
         if e != Fail::Cancelled {
             self.log.push_text(&format!("\n[FtpStar] {m}\n"));
         }
@@ -1355,7 +1414,7 @@ impl Agon {
     }
 
     pub async fn list(&self, path: &str) -> Result<Vec<Entry>, String> {
-        if self.cfg.console {
+        if self.cfg().console {
             let path = path.to_string();
             return self.with_line(None, move |s| s.dir(&path)).await;
         }
@@ -1394,7 +1453,7 @@ impl Agon {
     /// `mkdir`, checked in a fresh listing of the parent folder.
     pub async fn mkdir(&self, path: &str) -> Result<(), String> {
         let p = path.trim_end_matches('/').to_string();
-        if !self.cfg.console {
+        if !self.cfg().console {
             let mut d = self.dirs.lock().unwrap();
             if !d.contains(&p) {
                 d.push(p);
@@ -1416,7 +1475,7 @@ impl Agon {
 
     /// `delete`; a folder is emptied first (deepest items first).
     pub async fn remove(&self, path: &str, dir: bool) -> Result<(), String> {
-        if !self.cfg.console {
+        if !self.cfg().console {
             return Err(send_only());
         }
         let p = path.trim_end_matches('/').to_string();
@@ -1444,7 +1503,7 @@ impl Agon {
 
     /// `rename old new`, checked in a fresh listing.
     pub async fn rename(&self, from: &str, to: &str) -> Result<(), String> {
-        if !self.cfg.console {
+        if !self.cfg().console {
             return Err(send_only());
         }
         let (from, to) = (from.trim_end_matches('/').to_string(), to.trim_end_matches('/').to_string());
@@ -1466,12 +1525,12 @@ impl Agon {
     /// A file of the Agon, received here (console mode only): with `sendhex`,
     /// or with `ymodem -s` when the site says envenomator's ymodem is there.
     pub async fn download(&self, remote: &str, local: &str, p: Progress) -> Result<(), String> {
-        if !self.cfg.console {
+        if !self.cfg().console {
             return Err(no_download());
         }
         let remote = remote.to_string();
         let pp = p.clone();
-        if !self.cfg.ymodem_send {
+        if !self.cfg().ymodem_send {
             let data = self
                 .with_line(Some(p.clone()), move |s| {
                     let mut size = |n: u64| pp.set_total(n);
@@ -1481,15 +1540,25 @@ impl Agon {
                     s.sendhex(&remote, &mut size, &mut got)
                 })
                 .await?;
-            return tokio::fs::write(local, data).await.map_err(|e| format!("{local}: {e}"));
+            let (data, current) = data;
+            tokio::fs::write(local, data).await.map_err(|e| format!("{local}: {e}"))?;
+            if !current && !self.sendhex_updated.swap(true, Ordering::Relaxed) {
+                self.update_sendhex(p).await;
+            }
+            return Ok(());
         }
         let files = self
             .with_line(Some(p.clone()), move |s| {
                 check_arg(&remote)?;
                 s.cd(&parent(&remote))?;
                 s.link.write(&keys(&format!("ymodem -s {}", base_name(&remote))))?;
-                // the echo, then silence while ymodem starts and hands the file to the VDP
-                s.settle(s.t.launch, Duration::from_secs(120))?;
+                // the echo, then silence while ymodem starts and hands the file to
+                // the VDP; MOS without it says "Invalid command" and prints its
+                // prompt: then no 'C' may be sent (it would be typed at the prompt)
+                let said = s.settle_text(s.t.launch, Duration::from_secs(120))?;
+                if screen_lines(&said).last().is_some_and(|l| prompt_cwd(l).is_some()) {
+                    return Err(Fail::NoSender);
+                }
                 let mut size = |n: u64| pp.set_total(n);
                 let mut got = |n: u64| {
                     let _ = pp.add(n);
@@ -1506,6 +1575,17 @@ impl Agon {
         tokio::fs::write(local, data).await.map_err(|e| format!("{local}: {e}"))
     }
 
+    /// Puts FtpStar's own sendhex in /bin over the cable (with the receiver):
+    /// the Agon's older one draws every hex line on its screen. Once a session;
+    /// a failure only goes to the log.
+    async fn update_sendhex(&self, p: Progress) {
+        let Some((_, bin)) = KIT.iter().find(|(n, _)| *n == "sendhex.bin") else { return };
+        self.log.push_text(&tr("\n[FtpStar] az Agon sendhex programja régi (kiírja a képernyőre a fájlt): az FtpStar a sajátját teszi a /bin mappába\n", "\n[FtpStar] the Agon's sendhex is an old one (it prints the file on the screen): FtpStar puts its own in /bin\n"));
+        if let Err(e) = self.send(vec![Outgoing { remote: "/bin/sendhex.bin".into(), data: bin.to_vec() }], p).await {
+            self.log.push_text(&format!("[FtpStar] sendhex: {e}\n"));
+        }
+    }
+
     pub async fn upload(&self, local: &str, remote: &str, p: Progress) -> Result<(), String> {
         let data = tokio::fs::read(local).await.map_err(|e| format!("{local}: {e}"))?;
         self.send(vec![Outgoing { remote: remote.into(), data }], p).await
@@ -1514,7 +1594,7 @@ impl Agon {
     /// Sends the files as one YMODEM batch. In console mode the receiver is
     /// started in the folder that holds them all; else it runs in the target folder.
     pub async fn send(&self, files: Vec<Outgoing>, p: Progress) -> Result<(), String> {
-        let base = if self.cfg.console { common_dir(&files.iter().map(|f| f.remote.as_str()).collect::<Vec<_>>()) } else { self.cfg.home.clone() };
+        let base = if self.cfg().console { common_dir(&files.iter().map(|f| f.remote.as_str()).collect::<Vec<_>>()) } else { self.cfg().home.clone() };
         let mut batch = vec![];
         for f in files {
             let name = agon_name(&base, &f.remote);
@@ -1531,7 +1611,7 @@ impl Agon {
         let files: Vec<(String, Vec<u8>)> = batch.into_iter().map(|(_, n, d)| (n, d)).collect();
         p.set_total(total);
         p.emit(true);
-        let (console, receiver, log) = (self.cfg.console, self.cfg.receiver.clone(), self.log.clone());
+        let (console, receiver, log) = (self.cfg().console, self.cfg().receiver.clone(), self.log.clone());
         let pp = p.clone();
         self.with_line(Some(p.clone()), move |s| {
             if console {
@@ -1548,8 +1628,14 @@ impl Agon {
             s.send_batch(&files, &mut add)?;
             log.push_text(&tr("\n[FtpStar] elküldve; az Agon most írja a fájlokat az SD kártyára\n", "\n[FtpStar] sent; the Agon now writes the files to the SD card\n"));
             // the VDP has the files in its memory and hands them to the eZ80 now:
-            // nothing may be typed meanwhile (it would be a byte of a file)
-            s.drain(Duration::from_secs(3) + Duration::from_millis(total / 20))?;
+            // nothing may be typed meanwhile (it would be a byte of a file). In
+            // console mode the receiver ends and MOS prints its prompt: done.
+            let most = Duration::from_secs(3) + Duration::from_millis(total / 20);
+            if console {
+                s.wait_prompt(most * 3)?;
+            } else {
+                s.drain(most)?;
+            }
             Ok(())
         })
         .await?;
@@ -1565,7 +1651,7 @@ impl Agon {
 
     /// A command line typed on the Agon (console mode), from the Console window.
     pub fn type_line(&self, line: &str) -> Result<(), String> {
-        if !self.cfg.console {
+        if !self.cfg().console {
             return Err(tr("Ehhez kapcsold be a konzol módot az oldal beállításaiban.", "Switch console mode on in the site's settings for this."));
         }
         // MOS (or a program) is busy with it until the prompt is back
@@ -1595,7 +1681,7 @@ impl Agon {
     /// A key that is not a character: Escape (stops most MOS commands, BASIC
     /// and many programs) or Ctrl-C. Never Ctrl-Z: it opens the ZDI debugger.
     pub fn key(&self, key: &str) -> Result<(), String> {
-        if !self.cfg.console {
+        if !self.cfg().console {
             return Err(tr("Ehhez kapcsold be a konzol módot az oldal beállításaiban.", "Switch console mode on in the site's settings for this."));
         }
         let b = match key {
@@ -1615,7 +1701,7 @@ impl Agon {
     /// `args`. Its output comes in the console text; FtpStar types nothing
     /// else until MOS prints its prompt again.
     pub async fn run(&self, path: &str, args: &str) -> Result<(), String> {
-        if !self.cfg.console {
+        if !self.cfg().console {
             return Err(tr("Program indításához konzol mód kell (az Agonon és az oldal beállításaiban).", "Starting a program needs console mode (on the Agon and in the site's settings)."));
         }
         let path = path.trim_end_matches('/').to_string();
@@ -1671,8 +1757,8 @@ impl Agon {
         self.log.state(false);
         *self.opened.lock().unwrap() = Instant::now();
         self.log.push_text(&tr("\n[FtpStar] az Agon újraindul…\n", "\n[FtpStar] the Agon restarts…\n"));
-        if !self.cfg.console {
-            return Ok(self.cfg.home.clone());
+        if !self.cfg().console {
+            return Ok(self.cfg().home.clone());
         }
         let r = self
             .with_line(None, |s| {
@@ -1697,11 +1783,84 @@ impl Drop for Agon {
     }
 }
 
+// ───────────────────────────── SD card kit ─────────────────────────────
+
+/// The Agon programs FtpStar needs (from LZ80N-Agon's tools): put in /bin.
+pub const KIT: &[(&str, &[u8])] = &[("recv.bin", include_bytes!("../agon/recv.bin")), ("sendhex.bin", include_bytes!("../agon/sendhex.bin"))];
+/// The line of autoexec.txt that switches console mode on at every start
+pub const CONSOLE_LINE: &str = "VDU 23 0 254 1";
+
+/// autoexec.txt with the console line added (once): `None` if it is there.
+pub fn autoexec_with_console(old: Option<&str>) -> Option<String> {
+    let Some(old) = old else { return Some(format!("{CONSOLE_LINE}\n")) };
+    let norm = |l: &str| l.split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_uppercase();
+    if old.lines().any(|l| {
+        let l = norm(l);
+        l == CONSOLE_LINE || l == "VDU 23,0,254,1" || l == "SET CONSOLE 1"
+    }) {
+        return None;
+    }
+    let nl = if old.contains("\r\n") { "\r\n" } else { "\n" };
+    let sep = if old.is_empty() || old.ends_with('\n') { "" } else { nl };
+    Some(format!("{old}{sep}{CONSOLE_LINE}{nl}"))
+}
+
+/// Writes the kit into `root` (the SD card, or any folder): bin/recv.bin,
+/// bin/sendhex.bin and, if `autoexec`, the console line in autoexec.txt.
+/// Returns the paths written, relative to `root`.
+pub fn save_kit(root: &std::path::Path, autoexec: bool) -> Result<Vec<String>, String> {
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&bin).map_err(|e| format!("{}: {e}", bin.display()))?;
+    let mut done = vec![];
+    for (name, bytes) in KIT {
+        let p = bin.join(name);
+        std::fs::write(&p, bytes).map_err(|e| format!("{}: {e}", p.display()))?;
+        done.push(format!("bin/{name}"));
+    }
+    if autoexec {
+        // an existing file keeps its name's case (FAT does not care, the user might)
+        let found = std::fs::read_dir(root).ok().and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("autoexec.txt"))));
+        let p = found.clone().unwrap_or_else(|| root.join("autoexec.txt"));
+        let old = match &found {
+            Some(f) => Some(std::fs::read(f).map_err(|e| format!("{}: {e}", f.display()))?),
+            None => None,
+        };
+        let old = old.map(|b| String::from_utf8_lossy(&b).into_owned());
+        if let Some(new) = autoexec_with_console(old.as_deref()) {
+            std::fs::write(&p, new).map_err(|e| format!("{}: {e}", p.display()))?;
+            done.push(p.file_name().unwrap().to_string_lossy().into_owned());
+        }
+    }
+    Ok(done)
+}
+
 // ───────────────────────────── tests ─────────────────────────────
 
 #[cfg(test)]
 pub mod tests {
     use super::*;
+
+    #[test]
+    fn autoexec_console_line() {
+        assert_eq!(autoexec_with_console(None).as_deref(), Some("VDU 23 0 254 1\n"));
+        assert_eq!(autoexec_with_console(Some("SET KEYBOARD 1")).as_deref(), Some("SET KEYBOARD 1\nVDU 23 0 254 1\n"));
+        assert_eq!(autoexec_with_console(Some("cd /x\r\n")).as_deref(), Some("cd /x\r\nVDU 23 0 254 1\r\n"));
+        assert_eq!(autoexec_with_console(Some("vdu 23  0 254 1\n")), None);
+        assert_eq!(autoexec_with_console(Some("SET Console 1\n")), None);
+    }
+
+    #[test]
+    fn kit_written_once() {
+        let d = std::env::temp_dir().join(format!("ftpstar-kit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("AUTOEXEC.TXT"), "SET KEYBOARD 1\n").unwrap();
+        let w = save_kit(&d, true).unwrap();
+        assert_eq!(w, vec!["bin/recv.bin", "bin/sendhex.bin", "AUTOEXEC.TXT"]);
+        assert_eq!(std::fs::read_to_string(d.join("AUTOEXEC.TXT")).unwrap(), "SET KEYBOARD 1\nVDU 23 0 254 1\n");
+        assert_eq!(save_kit(&d, true).unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(&d);
+    }
     use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender as Tx};
 
     /// One end of an in-memory serial line.
@@ -2207,7 +2366,7 @@ pub mod tests {
                         fs.insert(abs(&cwd, &n), Some(d));
                     }
                 }
-                ["ymodem", "-s", n] => {
+                ["ymodem", "-s", n] if fs.contains_key("/bin/ymodem.bin") => {
                     let p = abs(&cwd, n);
                     if let Some(Some(data)) = fs.get(&p).cloned() {
                         fake_vdp_sender(&mut l, n, &data, dup_header);
@@ -2315,7 +2474,10 @@ pub mod tests {
         send_until_ack(l, &block(0, &[], 128, 0));
     }
 
-    fn console_agon(fs: Fs, dup_header: bool) -> (Agon, std::thread::JoinHandle<(Fs, Vec<String>)>) {
+    /// With envenomator's ymodem installed and chosen for downloads.
+    fn console_agon(mut fs: Fs, dup_header: bool) -> (Agon, std::thread::JoinHandle<(Fs, Vec<String>)>) {
+        fs.insert("/bin".into(), None);
+        fs.insert("/bin/ymodem.bin".into(), Some(vec![0; 10]));
         console_agon_with(fs, dup_header, true)
     }
 
@@ -2428,6 +2590,46 @@ pub mod tests {
         drop(a);
         let (_, typed) = mos.join().unwrap();
         assert!(typed.contains(&"(sendhex) /games/a.bin".to_string()), "{typed:?}");
+    }
+
+    #[tokio::test]
+    async fn settings_change_on_an_open_line() {
+        let mut fs = Fs::new();
+        fs.insert("/autoexec.txt".into(), Some(b"x".to_vec()));
+        fs.insert("/bin".into(), None);
+        fs.insert("/bin/sendhex.bin".into(), Some(vec![0; 10]));
+        let (a, mos) = console_agon_with(fs, false, true);
+        let local = std::env::temp_dir().join(format!("ftpstar-agon6-{}", std::process::id())).display().to_string();
+        // ymodem -s is not installed
+        assert!(a.download("/autoexec.txt", &local, progress()).await.is_err());
+        let mut site = Site { agon_console: true, agon_ymodem_send: false, ..Default::default() };
+        assert!(!a.update(&site));
+        a.download("/autoexec.txt", &local, progress()).await.unwrap();
+        assert_eq!(std::fs::read(&local).unwrap(), b"x");
+        site.agon_console = false;
+        assert!(a.update(&site), "console mode needs a new connection");
+        let _ = std::fs::remove_file(&local);
+        a.close().await;
+        drop(a);
+        mos.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn ymodem_send_not_installed_types_no_c() {
+        let mut fs = Fs::new();
+        fs.insert("/autoexec.txt".into(), Some(b"x".to_vec()));
+        let (a, mos) = console_agon_with(fs, false, true);
+        let dir = std::env::temp_dir().join(format!("ftpstar-agon5-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let e = a.download("/autoexec.txt", &dir.join("x").display().to_string(), progress()).await.unwrap_err();
+        assert!(e.contains("sendhex"), "{e}");
+        // the line still works
+        assert!(a.list("/").await.is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+        a.close().await;
+        drop(a);
+        let (_, typed) = mos.join().unwrap();
+        assert!(!typed.iter().any(|l| l.contains('C')), "{typed:?}");
     }
 
     #[tokio::test]

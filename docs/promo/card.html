@@ -54,8 +54,8 @@ body.wide .shot2 { right: 180px; top: 330px; width: 520px; transform: perspectiv
 <h1 id="h1"></h1>
 <p class="sub" id="sub"></p>
 <div class="chips" id="chips"></div>
-<div class="shot" id="shot"><div class="bar"><i></i><i></i><i></i><span>FtpStar 0.8.1</span></div><img id="img" alt=""></div>
-<div class="shot shot2" id="shot2" hidden><div class="bar"><i></i><i></i><i></i><span>FtpStar 0.8.1</span></div><img id="img2" alt=""></div>
+<div class="shot" id="shot"><div class="bar"><i></i><i></i><i></i><span class="ver">FtpStar 0.8.1</span></div><img id="img" alt=""></div>
+<div class="shot shot2" id="shot2" hidden><div class="bar"><i></i><i></i><i></i><span class="ver">FtpStar 0.8.1</span></div><img id="img2" alt=""></div>
 <script>
 const CARDS = {
   cover: {
@@ -80,6 +80,11 @@ const CARDS = {
     h1: 'Draw your disk&rsquo;s <em>directory in PETSCII.</em>',
     sub: 'A pixel-exact PETSCII editor for the directory: separator lines, art, file order, types, disk name and ID &mdash; then save it straight to the disk.',
   },
+  agon: {
+    tag: 'AGON LIGHT 2', img: 'shots/agon.png', ver: '0.9.2',
+    h1: 'Your Agon&rsquo;s <em>SD card,</em> over the USB cable.',
+    sub: 'Plug in the Agon Light 2 or Console8: browse its SD card, send programs in one YMODEM batch, double-click a .bin to run it &mdash; no more swapping the card.',
+  },
   next: {
     tag: 'ZX SPECTRUM NEXT', img: 'shots/next-sd.png',
     h1: 'Your Next&rsquo;s <em>SD card image,</em> drag and drop.',
@@ -93,6 +98,7 @@ document.getElementById('h1').innerHTML = c.h1;
 document.getElementById('sub').innerHTML = c.sub;
 document.getElementById('chips').innerHTML = (c.chips || []).map((x) => `<b>${x}</b>`).join('');
 document.getElementById('img').src = c.img;
+if (c.ver) document.querySelectorAll('.ver').forEach((x) => (x.textContent = 'FtpStar ' + c.ver));
 if (c.img2) { document.getElementById('shot2').hidden = false; document.getElementById('img2').src = c.img2; }
 </script>
 </body>

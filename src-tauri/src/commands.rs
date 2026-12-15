@@ -626,6 +626,13 @@ pub async fn agon_ports() -> Vec<crate::agon::PortInfo> {
     tokio::task::spawn_blocking(crate::agon::ports).await.unwrap_or_default()
 }
 
+/// Writes the Agon programs (bin/recv.bin, bin/sendhex.bin) and, if asked,
+/// the console line of autoexec.txt into a folder: the SD card's root.
+#[tauri::command]
+pub async fn agon_save_kit(dir: String, autoexec: bool) -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(move || crate::agon::save_kit(std::path::Path::new(&dir), autoexec)).await.map_err(|e| e.to_string())?
+}
+
 fn agon_of(conn: &Conn) -> Result<&crate::agon::Agon, String> {
     match conn {
         Conn::Agon(c) => Ok(c),
@@ -691,6 +698,14 @@ pub fn agon_console(state: State<'_, AppState>, session: String) -> Result<Strin
 pub async fn agon_run(state: State<'_, AppState>, session: String, path: String, args: Option<String>) -> Result<(), String> {
     let conn = state.conn(&session)?;
     agon_of(&conn)?.run(&path, args.as_deref().unwrap_or("")).await
+}
+
+/// The Agon site's settings changed while connected: true if only a new
+/// connection applies them (console mode or the port changed).
+#[tauri::command]
+pub fn agon_update(state: State<'_, AppState>, session: String, site: crate::settings::Site) -> Result<bool, String> {
+    let conn = state.conn(&session)?;
+    Ok(agon_of(&conn)?.update(&site))
 }
 
 /// Resets the Agon; gives the folder MOS is in after the boot.

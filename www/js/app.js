@@ -224,10 +224,22 @@ function newPane(side, path) {
   return { side, path, view: uiGet('fs.view.' + side) || 'details', entries: [], sel: new Set(), anchor: null, cursor: null, sort: loadSort(side), filter: '', back: [], loading: false, error: null };
 }
 
+// A tab gets its site's new settings. A connected Agon takes the receiver and
+// the download program at once; console mode or the port need a new connection.
+function siteChanged(tab, site) {
+  tab.site = { ...site };
+  if (!isAgon(tab) || !tab.session) return;
+  invoke('agon_update', { session: tab.session, site: tab.site })
+    .then((reconnect) => { if (reconnect) toast(t('Az Agon új beállításai (konzol mód, port) újrakapcsolódás után lépnek életbe.'), 'info', 8000); })
+    .catch((e) => toast(friendly(e), 'err'));
+  renderAll();
+}
+
 function openTab(site, { connect = true } = {}) {
   // an Agon's serial port can be open only once: a second tab of it would not connect
   const same = site.protocol === 'agon' ? S.tabs.find((tb) => tb.site.protocol === 'agon' && (tb.site.id === site.id || (site.agon_port && tb.site.agon_port === site.agon_port))) : null;
   if (same) {
+    if (same.site.id === site.id) siteChanged(same, site);
     S.active = S.tabs.indexOf(same);
     rememberTabs();
     renderAll();
@@ -2632,6 +2644,7 @@ async function editRemote(tab) {
     S.queue.push(job);
     renderQueue();
     await runJobDirect(tab, job);
+    if (job.status === 'error') { toast(t('{0} nem nyitható meg: {1}', e.name, job.error), 'err', 12000); return; }
     if (job.status !== 'done') return;
     const st = await invoke('local_stat', { path: local });
     S.watches.push({ id: uid(), tabId: tab.id, local, remote, name: e.name, mtime: st.mtime, size: st.size });
@@ -2895,8 +2908,27 @@ async function siteManager(selectId = null, mode = null) {
           t('recv (a fájlokat az aktuális mappába írja), vagy envenomator ymodem programja: ymodem -r')),
       ), h('datalist#agon-receivers', h('option', { value: 'recv' }), h('option', { value: 'ymodem -r' })),
       chk(s, 'agon_console', t('Konzol mód: mappanézet a MOS parancsaival (dir -l, cd, mkdir, delete, rename); a fogadót is az FtpStar indítja')),
-      chk(s, 'agon_ymodem_send', t('Letöltés envenomator ymodem programjával (/bin/ymodem.bin, ymodem -s) a sendhex helyett')),
-      h('div.note', icon('info'), t('A fájlok YMODEM-mel, egy kötegben mennek az Agon fogadó programjának (VDP 2.16 vagy újabb). Konzol módban a jobb oldali panel az SD kártya mappáit mutatja: az FtpStar begépeli a MOS parancsait (dir -l, cd, mkdir, delete, rename, a fogadó, letöltéshez a sendhex: tedd a sendhex.bin-t az Agon /bin mappájába), és a válaszukat olvassa. A konzol módot az Agonon kell bekapcsolni (VDU 23 0 254 1, vagy az autoexec.txt-ben; MOS 3-on SET Console 1), és a VDP újraindulásakor kikapcsol; az Agon a parancssornál várjon. Konzol mód nélkül az Agon csak fogad: indítsd el a fogadót a célmappában, mielőtt küldesz. A port megnyitása újraindíthatja a VDP-t, ezért az FtpStar a kapcsolat végéig nyitva tartja, és nem nyitja meg, ha más program használja. A köteg a VDP memóriájába fér (néhány MB). Szóközt tartalmazó név nem adható át a MOS parancsainak.')));
+      chk(s, 'agon_ymodem_send', t('Letöltés envenomator ymodem programjával (/bin/ymodem.bin, ymodem -s) a sendhex helyett')));
+      const kitAuto = h('input', { type: 'checkbox', checked: true });
+      const saveKit = async () => {
+        let d;
+        try { d = await invoke('plugin:dialog|open', { options: { directory: true, multiple: false, title: t('Az Agon SD kártyája (a gyökere)') } }); } catch (e) { toast(e, 'err'); return; }
+        if (!d) return;
+        try {
+          const done = await invoke('agon_save_kit', { dir: Array.isArray(d) ? d[0] : d, autoexec: kitAuto.checked });
+          toast(t('Kiírva: {0}', done.join(', ')));
+        } catch (e) { toast(friendly(e), 'err'); }
+      };
+      rows.push(h('div.agon-steps', h('b', t('Első lépések az Agonnal')), h('ol',
+          h('li', t('Az Agonon VDP 2.16 vagy újabb firmware kell (a YMODEM-fogadás miatt).')),
+          h('li', t('Tedd az Agon SD kártyáját a gépbe, és mentsd rá a programokat: a recv.bin (feltöltéshez) és a sendhex.bin (letöltéshez) a /bin mappába kerül. Helyettük envenomator ymodem.bin-je is jó (ymodem -r, ymodem -s).'),
+            h('div.row.agon-kit', h('button.btn', { type: 'button', on: { click: saveKit } }, icon('download'), t('Programok mentése az SD kártyára…')),
+              h('label.chk', kitAuto, t('az autoexec.txt-be is: VDU 23 0 254 1')))),
+          h('li', t('Kösd össze USB-kábellel az Agon VDP-jének USB-C aljzatát (CH340) a géppel.')),
+          h('li', t('Kapcsold be a konzol módot az Agon parancssorán: VDU 23 0 254 1 (MOS 3-on: SET Console 1). A VDP újraindulásakor kikapcsol, ezért érdemes az autoexec.txt-be is beírni (a fenti gomb megteszi).')),
+          h('li', t('Itt válaszd ki a portot (üresen az egyetlen CH340 port), a fogadó legyen recv, és pipáld be a „Konzol mód” lehetőséget.')),
+          h('li', t('Kapcsolódj, amikor az Agon a parancssornál vár (nem fut rajta program). A jobb oldali panel az SD kártya mappáit mutatja; a fájlokat húzd át, a Konzol gomb az Agon szövegét mutatja.')))));
+      rows.push(h('div.note', icon('info'), t('Konzol mód nélkül az Agon csak fogad: indítsd el a fogadót a célmappában, mielőtt küldesz. A port megnyitása újraindíthatja a VDP-t, ezért az FtpStar a kapcsolat végéig nyitva tartja, és nem nyitja meg, ha más program használja. A köteg a VDP memóriájába fér (néhány MB). Szóközt tartalmazó név nem adható át a MOS parancsainak.')));
     }
     const browseRight = async () => {
       try { const d = await invoke('plugin:dialog|open', { options: { directory: true, multiple: false, title: t('Jobb oldali kezdőmappa') } }); if (d) { s.remote_dir = Array.isArray(d) ? d[0] : d; drawForm(); } } catch (e) { toast(e, 'err'); }
@@ -2936,7 +2968,7 @@ async function siteManager(selectId = null, mode = null) {
   S.sites = sites;
   await saveSites();
   // open tabs follow the edited sites
-  for (const tab of S.tabs) { const s = sites.find((x) => x.id === tab.site.id); if (s) tab.site = { ...s }; }
+  for (const tab of S.tabs) { const s = sites.find((x) => x.id === tab.site.id); if (s) siteChanged(tab, s); }
   if (res === 'connect' && get()) {
     const problem = siteProblem(get());
     if (problem) { toast(problem, 'err'); renderAll(); return siteManager(get().id); }

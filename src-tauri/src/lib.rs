@@ -141,6 +141,8 @@ pub fn run() {
             commands::gdrive_sign_in,
             commands::smb_discover,
             commands::agon_ports,
+            commands::agon_save_kit,
+            commands::agon_update,
             commands::agon_send,
             commands::agon_console,
             commands::agon_type,
