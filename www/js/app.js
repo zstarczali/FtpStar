@@ -1276,6 +1276,14 @@ addEventListener('mousemove', (e) => {
     const name = row?.dataset.name;
     (row && name !== '..' ? row : paneEl).classList.add('drop-target');
     drag.target = { folder: row && name !== '..' ? name : null };
+  } else if (paneEl && paneEl.dataset.side === side && side === 'remote' && tab.session) {
+    // within the remote pane, onto a folder (or ..): a move on the server
+    const row = el.closest('.frow.dir');
+    const name = row?.dataset.name;
+    if (row && !tab.remote.sel.has(name) && (name !== '..' || tab.remote.path !== '/')) {
+      row.classList.add('drop-target');
+      drag.target = { move: name === '..' ? parentOf(tab.remote.path) || '/' : sideJoin('remote', tab.remote.path, name) };
+    }
   }
 });
 
@@ -1287,7 +1295,11 @@ addEventListener('mouseup', () => {
   d.ghost?.remove();
   document.body.classList.remove('dragging');
   document.querySelectorAll('.drop-target').forEach((x) => x.classList.remove('drop-target'));
-  if (d.target) {
+  if (d.target?.move) {
+    const pane = d.tab.remote;
+    const items = selectedEntries(d.tab, 'remote').map((e) => ({ name: e.name, dir: e.dir, path: sideJoin('remote', pane.path, e.name) }));
+    remoteMove(d.tab, { dir: pane.path, items }, d.target.move);
+  } else if (d.target) {
     const other = d.side === 'local' ? 'remote' : 'local';
     const dst = d.target.folder ? sideJoin(other, d.tab[other].path, d.target.folder) : null;
     transfer(d.tab, d.side, { dstPath: dst });
@@ -2454,9 +2466,8 @@ async function localPaste(tab, items, cut) {
 }
 
 /** Cut and paste on the same server: a rename. */
-async function remoteMove(tab, c) {
-  const dstDir = tab.remote.path;
-  S.clip = null;
+async function remoteMove(tab, c, dstDir = tab.remote.path) {
+  if (S.clip === c) S.clip = null;
   if (normPath(c.dir) === normPath(dstDir)) { repaintRows(); return; }
   setBusy(true);
   const done = [];
@@ -2475,6 +2486,7 @@ async function remoteMove(tab, c) {
 
 /** Copy on a server, or from one server to another: through a temporary local folder. */
 async function remoteCopy(srcTab, dstTab, c) {
+  if (srcTab === dstTab && isAgon(srcTab) && !c.cut && c.items.every((it) => !it.dir)) return agonCopy(srcTab, c);
   if (c.cut) { S.clip = null; repaintRows(); }
   const tmp = await invoke('temp_dir');
   const got = await arrived(await transfer(srcTab, 'remote', { items: c.items, dstPath: tmp }), c.items);
@@ -2487,6 +2499,33 @@ async function remoteCopy(srcTab, dstTab, c) {
   invoke('local_remove', { path: tmp }).catch(() => {});
   listPane(dstTab, 'remote');
   if (c.cut) await removeSources(c, srcTab, sent.map((i) => i.src));
+}
+
+/** Copy on the same Agon: MOS copy, nothing passes through this computer. */
+async function agonCopy(tab, c) {
+  const dstDir = tab.remote.path;
+  const sameDir = normPath(c.dir) === normPath(dstDir);
+  const taken = new Set(tab.remote.entries.map((e) => e.name.toLowerCase()));
+  setBusy(true);
+  const done = [];
+  for (const it of c.items) {
+    // (MOS takes only ASCII without spaces in a name: name_copy.bin, name_copy2.bin…)
+    let name = it.name;
+    if (sameDir) {
+      const dot = it.name.lastIndexOf('.');
+      const base = dot > 0 ? it.name.slice(0, dot) : it.name, ext = dot > 0 ? it.name.slice(dot) : '';
+      for (let n = 1; ; n++) { name = `${base}_copy${n > 1 ? n : ''}${ext}`; if (!taken.has(name.toLowerCase())) break; }
+      taken.add(name.toLowerCase());
+    }
+    try {
+      await invoke('agon_copy', { session: tab.session, from: it.path, to: sideJoin('remote', dstDir, name) });
+      done.push(name);
+    } catch (er) { toast(`${it.name}: ${friendly(er)}`, 'err'); }
+  }
+  setBusy(false);
+  if (done.length) toast(t('{0} elem beillesztve', done.length), 'ok');
+  tab.remote.sel = new Set(done);
+  await listPane(tab, 'remote');
 }
 
 listen('tauri://drag-drop', async (ev) => {

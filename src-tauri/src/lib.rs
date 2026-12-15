@@ -144,6 +144,7 @@ pub fn run() {
             commands::agon_save_kit,
             commands::agon_update,
             commands::agon_install_kit,
+            commands::agon_copy,
             commands::agon_send,
             commands::agon_console,
             commands::agon_type,
