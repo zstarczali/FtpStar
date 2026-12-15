@@ -2945,7 +2945,7 @@ async function siteManager(selectId = null, mode = null) {
     if (p === 'local') rows.push(h('div.note', icon('info'), t('Ezen a fülön mindkét panel a helyi gép fájljait mutatja: a fájlok másolása, áthelyezése és összevetése két helyi mappa között.')));
     rows.push(h('div.sm-grid',
       p === 'local' ? field(t('Jobb oldali kezdőmappa'), h('div.row', inp(s, 'remote_dir', { placeholder: t('üres = a saját mappa') }), h('button.btn', { type: 'button', on: { click: browseRight } }, t('Tallózás…'))))
-      : p === 'agon' ? field(t('Célmappa az Agonon'), inp(s, 'remote_dir', { placeholder: t('üres = az aktuális mappa (pl. /bin)') }), t('A jobb oldali panel kezdőmappája; konzol mód nélkül a fogadónak is itt kell futnia. Üresen konzol módban az a mappa, ahol a MOS éppen áll.'))
+      : p === 'agon' ? field(t('Célmappa az Agonon'), inp(s, 'remote_dir', { placeholder: t('üres = a gyökér (/)') }), t('A jobb oldali panel kezdőmappája; konzol mód nélkül a fogadónak is itt kell futnia. Üresen a gyökér (/).'))
       : field(t('Távoli kezdőmappa'), inp(s, 'remote_dir', { placeholder: p === 's3' || p === 'onedrive' || p === 'gdrive' || p === 'nextsd' || p === 'cbm' ? '/' : p === 'smb' ? t('üres = a megosztások listája') : t('üres = a bejelentkezési mappa') })),
       field(t('Helyi kezdőmappa'), h('div.row', inp(s, 'local_dir', { placeholder: t('üres = az utoljára használt') }), h('button.btn', { type: 'button', on: { click: browseLocal } }, t('Tallózás…')))),
       field(t('Fül színe'), colors, null, '.full'),

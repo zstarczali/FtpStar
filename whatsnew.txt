@@ -28,6 +28,8 @@ FtpStar - What's new
   (dir -l <folder>, no cd before it), and FtpStar goes on as soon as
   MOS prints its prompt. Uploads end as soon as the receiver is done
   instead of after a fixed wait.
+- Agon: an empty target folder means the root (/), not the folder MOS
+  happens to be in.
 - Agon: a missing sendhex is put in /bin by FtpStar itself (with the
   receiver) at the first download; a missing receiver is reported at
   once instead of after a minute.

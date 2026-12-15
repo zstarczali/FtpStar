@@ -1325,16 +1325,12 @@ impl Agon {
             r => r.to_string(),
         };
         let cfg = Config { port, home: set.clone().unwrap_or_else(|| "/".into()), receiver, console: site.agon_console, ymodem_send: site.agon_ymodem_send };
-        let (port, console) = (cfg.port.clone(), cfg.console);
+        let port = cfg.port.clone();
         let a = Self::with_link(Box::new(link), cfg, Arc::new(Log::new(app, session)));
         register(&port, &a.link);
         a.log.push_text(&tr(&format!("[FtpStar] {port} megnyitva, 115200 8N1\n"), &format!("[FtpStar] {port} open, 115200 8N1\n")));
-        if console && set.is_none() {
-            // no target folder: the folder MOS is in (Enter shows the prompt)
-            if let Ok(r) = a.with_line(None, |s| s.command("")).await {
-                a.cfg.lock().unwrap().home = r.cwd;
-            }
-        }
+        // no target folder: the root (not the folder MOS happens to be in,
+        // which an earlier session may have left anywhere)
         let home = a.cfg().home;
         Ok((a, home))
     }
