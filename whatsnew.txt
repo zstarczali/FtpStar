@@ -1,6 +1,12 @@
 FtpStar - What's new
 ====================
 
+0.9.4
+-----
+- Agon: opening the serial port (also at startup, when an Agon site
+  was left open) should no longer reset the Agon: RTS is now lowered
+  before DTR.
+
 0.9.3
 -----
 - Agon: downloads are much faster. sendhex now switches the Agon's
