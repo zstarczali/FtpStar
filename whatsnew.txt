@@ -1,6 +1,15 @@
 FtpStar - What's new
 ====================
 
+0.9.5
+-----
+- New "Type" column in both panes: click its header to sort by file
+  extension, click again to reverse the order.
+- Sorting by type keeps the folders in name order; a dot in a folder's
+  name no longer counts as an extension.
+- A narrow pane hides the permissions column, so the file names keep
+  their room.
+
 0.9.4
 -----
 - Agon: opening the serial port (also at startup, when an Agon site

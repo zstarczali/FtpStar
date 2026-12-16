@@ -484,7 +484,7 @@ function visibleEntries(pane) {
     let c = 0;
     if (key === 'size') c = (a.size || 0) - (b.size || 0);
     else if (key === 'mtime') c = (a.mtime || 0) - (b.mtime || 0);
-    else if (key === 'ext') c = ext(a.name).localeCompare(ext(b.name));
+    else if (key === 'ext' && !a.dir) c = ext(a.name).localeCompare(ext(b.name));
     if (!c) c = a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
     return c * dir;
   });
@@ -651,6 +651,7 @@ function siteSubtitle(s) {
 
 const COLS = [
   { key: 'name', label: () => t('Név') },
+  { key: 'ext', label: () => t('Típus') },
   { key: 'size', label: () => t('Méret') },
   { key: 'mtime', label: () => t('Módosítva') },
   { key: 'perms', label: () => t('Jogok') },
@@ -851,7 +852,7 @@ function renderRows(tab, side) {
   if (parent != null && !pane.filter) {
     frag.append(tiles
       ? h('div.frow.tile.up', { dataset: { name: '..' }, title: t('Fel (Backspace)') }, h('div.ti', icon('arrowUp')), h('div.tn', '..'))
-      : h('div.frow.up', { dataset: { name: '..' } }, h('div.fc.c-name', icon('arrowUp'), h('span.n', '..')), h('div.fc.c-size'), h('div.fc.c-mtime'), h('div.fc.c-perms')));
+      : h('div.frow.up', { dataset: { name: '..' } }, h('div.fc.c-name', icon('arrowUp'), h('span.n', '..')), h('div.fc.c-ext'), h('div.fc.c-size'), h('div.fc.c-mtime'), h('div.fc.c-perms')));
   }
   for (const e of list) {
     const mark = compareMark(tab, side, e);
@@ -870,6 +871,7 @@ function renderRows(tab, side) {
     }
     frag.append(h('div.frow' + cls, { dataset: { name: e.name } },
       h('div.fc.c-name', { title: diskPane(tab, side) && petsciiNames() ? e.name : null }, icon(e.drive ? 'drive' : e.dir ? 'folder' : fileIcon(e.name)), h('span.n', rowName(tab, side, e)), e.link ? h('span.lnk', '↪') : null),
+      h('div.fc.c-ext', e.dir ? '' : ext(e.name).toUpperCase()),
       h('div.fc.c-size', e.dir ? '' : fmtSize(e.size)),
       h('div.fc.c-mtime', e.mtime ? fmtDate(e.mtime, true) : ''),
       h('div.fc.c-perms', e.perms || '')));
