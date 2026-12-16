@@ -1046,8 +1046,8 @@ fn open_port(name: &str) -> Result<SerialLink, String> {
         .stop_bits(serialport::StopBits::One)
         .flow_control(serialport::FlowControl::None)
         .timeout(Duration::from_millis(30))
-        // a DTR / RTS change may reset the ESP32 of the VDP
-        .dtr_on_open(false)
+        // not dtr_on_open(false): see below, RTS has to go low first
+        .preserve_dtr_on_open()
         .open()
         .map_err(|e| {
             let m = e.to_string().to_lowercase();
@@ -1061,8 +1061,10 @@ fn open_port(name: &str) -> Result<SerialLink, String> {
             }
         })?;
     let mut link = SerialLink(port);
-    let _ = link.0.write_data_terminal_ready(false);
+    // macOS and Linux raise DTR and RTS together on open, which does not reset
+    // the Agon; RTS high with DTR low does (see RESET). So RTS goes low first.
     let _ = link.0.write_request_to_send(false);
+    let _ = link.0.write_data_terminal_ready(false);
     Ok(link)
 }
 
@@ -1257,7 +1259,8 @@ fn now_secs() -> i64 {
 /// The modem lines for a reset (DTR, RTS, then the wait in ms), in order.
 /// Measured on an Agon Light 2: RTS restarts the whole machine (the VDP's
 /// boot text, then MOS runs autoexec.txt and prints its prompt by itself);
-/// DTR alone does nothing. Opening the port pulses RTS too.
+/// DTR alone does nothing. RTS resets only while DTR is low, so `open_port`
+/// lowers RTS before DTR.
 const RESET: &[(bool, bool, u64)] = &[(false, true, 100), (false, false, 0)];
 
 /// MOS 3 commands (and their aliases): a program named like one is not run by its name.
