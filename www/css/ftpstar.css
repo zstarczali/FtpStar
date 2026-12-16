@@ -28,7 +28,13 @@
 .fp-nav .icon-btn:disabled { opacity: .35; }
 .fp-path { flex: 1; padding: 3px 8px; font-size: 12px; font-family: "Cascadia Mono", Consolas, monospace; }
 
-.fp-cols, .frow { display: grid; grid-template-columns: minmax(120px, 1fr) 84px 128px 86px; align-items: center; }
+.fp-cols, .frow { display: grid; grid-template-columns: minmax(120px, 1fr) 64px 84px 128px 86px; align-items: center; }
+/* a narrow pane drops the permissions column, so the names keep their room */
+.fpane { container-type: inline-size; }
+@container (max-width: 500px) {
+  .fp-cols, .frow { grid-template-columns: minmax(120px, 1fr) 64px 84px 128px; }
+  .fp-cols .c-perms, .frow .c-perms { display: none; }
+}
 .fp-cols { flex: none; border-bottom: 1px solid var(--border); background: var(--bg-2); font-size: 11.5px; color: var(--text-dim); }
 .fp-cols .fc { padding: 4px 8px; display: flex; align-items: center; gap: 4px; cursor: default; border-right: 1px solid var(--border-soft); white-space: nowrap; overflow: hidden; }
 .fp-cols .fc:hover { color: var(--text); background: var(--bg-hover); }
@@ -42,7 +48,7 @@
 .frow .c-name svg.i { width: 15px; height: 15px; color: var(--text-dim); }
 .frow.dir .c-name svg.i { color: #e3a33a; fill: color-mix(in srgb, #e3a33a 22%, transparent); }
 .frow.up .c-name svg.i { color: var(--text-dim); fill: none; }
-.frow .c-size, .frow .c-mtime, .frow .c-perms { color: var(--text-dim); font-size: 11.5px; }
+.frow .c-ext, .frow .c-size, .frow .c-mtime, .frow .c-perms { color: var(--text-dim); font-size: 11.5px; }
 .frow .c-size { text-align: right; }
 .frow .c-perms { font-family: "Cascadia Mono", Consolas, monospace; font-size: 11px; }
 .frow .lnk { color: var(--text-faint); font-size: 11px; }
