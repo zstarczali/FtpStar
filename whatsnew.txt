@@ -1,6 +1,13 @@
 FtpStar - What's new
 ====================
 
+0.9.6
+-----
+- Commodore disk images (.d64, .d71, .d81) have their own icon, a
+  floppy disk, instead of FtpStar's. The installer sets it on Windows
+  and macOS, and the .deb and .rpm packages on Linux (there FtpStar
+  is now offered for opening these files too).
+
 0.9.5
 -----
 - New "Type" column in both panes: click its header to sort by file

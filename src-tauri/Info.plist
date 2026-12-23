@@ -12,5 +12,26 @@
 	<array>
 		<string>_smb._tcp</string>
 	</array>
+	<!-- replaces what Tauri makes from fileAssociations in tauri.conf.json (keep the two
+	     the same): it cannot give the file type an icon -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>d64</string>
+				<string>d71</string>
+				<string>d81</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>Commodore disk image</string>
+			<key>CFBundleTypeIconFile</key>
+			<string>cbm-disk</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Default</string>
+		</dict>
+	</array>
 </dict>
 </plist>
