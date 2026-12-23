@@ -1,5 +1,8 @@
 {
   "bundle": {
-    "licenseFile": null
+    "licenseFile": null,
+    "resources": {
+      "icons/disk/cbm-disk.icns": "cbm-disk.icns"
+    }
   }
 }

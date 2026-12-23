@@ -1,0 +1,12 @@
+{
+  "bundle": {
+    "resources": {
+      "icons/disk/cbm-disk.ico": "cbm-disk.ico"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "installer-hooks.nsh"
+      }
+    }
+  }
+}
