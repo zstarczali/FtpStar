@@ -594,7 +594,7 @@ function renderToolbar() {
     tb('edit', t('Szerkesztés'), () => editRemote(tab), { disabled: !on || (isAgon(tab) && !agonCanDownload(tab)) || tab.focus !== 'remote' || fp.sel.size !== 1 || [...fp.entries].find((e) => fp.sel.has(e.name))?.dir, title: t('Távoli fájl megnyitása szerkesztésre; mentéskor automatikusan visszatöltődik') }),
     dirSide(tab) || tab?.site.protocol === 'cbm' ? tb('disk', t('Könyvtár'), () => editDir(tab), { disabled: !dirSide(tab), title: t('A lemez könyvtárának szerkesztése PETSCII-szerkesztővel: sorrend, nevek, típusok, „direktori art”') }) : null,
     h('div.tb-spacer'),
-    ...(S.donationVisible ? [h('span.tb-donate', tb('heart', t('Adomány'), () => openDonate(), { title: t('Az FtpStar ingyenes. Ha hasznos neked, egy kis adománnyal támogathatod a fejlesztést.') }))] : []),
+    ...(S.donationVisible ? [h('span.tb-donate', tb('coffee', t('Vegyél nekem egy kávét'), () => openDonate(), { title: t('Az FtpStar ingyenes. Ha hasznos neked, egy kis adománnyal támogathatod a fejlesztést.') }))] : []),
     tb('queue', t('Átvitelek'), () => { S.queueOpen = !S.queueOpen; uiSet('fs.queueOpen', S.queueOpen ? '1' : '0'); renderQueue(); renderXferStatus(); }, { badge: active || null, cls: S.queueOpen ? '.on' : '' }),
     tb(document.documentElement.dataset.theme === 'light' ? 'moon' : 'sun', t('Téma'), toggleTheme),
     tb('settings', t('Beállítások'), settingsDlg),
@@ -3342,7 +3342,7 @@ async function aboutDlg() {
     h('div.about-foot', t('Rust + Tauri 2. A GitStar testvérprogramja.')),
     h('div.about-free', t('Az FtpStar ingyenes, MIT-licencű. Ha hasznos neked, egy kis adománnyal támogathatod a fejlesztést. Köszönöm!')),
     h('div.about-copy', '© 2026 Zsolt Tarczali')),
-    buttons: [{ label: t('Adomány'), value: 'donate' }, { label: t('Frissítések keresése'), value: 'update' },
+    buttons: [{ label: t('Vegyél nekem egy kávét'), value: 'donate' }, { label: t('Frissítések keresése'), value: 'update' },
       { label: t('Beállítások mappája'), value: 'folder' }, { label: t('Bezárás'), value: true, primary: true }],
   }).then((v) => {
     if (v === 'donate') openDonate();
