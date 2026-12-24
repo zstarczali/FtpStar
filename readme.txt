@@ -1,7 +1,7 @@
 FtpStar Installation Guide
 ==========================
 
-Version 0.9.6
+Version 0.9.7
 -------------
 On macOS the self-update installs the new version and restarts
 FtpStar, instead of only opening the downloaded .dmg.
@@ -36,10 +36,10 @@ Since 0.1.1: Settings > General > Network timeout (5-600 seconds) for
 connecting and for a stalled transfer; raise it for a slow server.
 Large S3 transfers are no longer cut off after 60 seconds.
 
-The main-window Donate button appears after 10 minutes of foreground
-use. The timer pauses while the window is unfocused or hidden and
-resets each time FtpStar starts. You can also donate from the About
-dialog at any time.
+The main-window "Buy me a coffee" button appears after 10 minutes of
+foreground use. The timer pauses while the window is unfocused or hidden
+and resets each time FtpStar starts. The button is also available in the
+About dialog at any time.
 
 See whatsnew.txt for the release history.
 

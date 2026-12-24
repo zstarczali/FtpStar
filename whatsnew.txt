@@ -1,6 +1,11 @@
 FtpStar - What's new
 ====================
 
+0.9.7
+-----
+- The Donate button in the toolbar and the About dialog is now called
+  "Buy me a coffee" and has a coffee cup icon in the toolbar.
+
 0.9.6
 -----
 - Commodore disk images (.d64, .d71, .d81) have their own icon, a

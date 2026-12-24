@@ -136,7 +136,7 @@ svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-widt
 .update-status { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 600; cursor: pointer; }
 .update-status svg.i { width: 13px; height: 13px; }
 .update-status:hover { text-decoration: underline; }
-/* donation button: pink heart like the Visual Assembler's */
+/* donation button: pink coffee cup */
 .tb-donate { display: contents; }
 .tb-donate .tb svg.i, [data-theme] .tb-donate .tb svg.i { color: #e05577; }
 .tb-donate .tb:hover:not(:disabled) svg.i { fill: rgba(224, 85, 119, 0.25); }
@@ -629,8 +629,8 @@ svg.i.rot { transform: rotate(-90deg); }
 
 /* ── About ── */
 .about { display: flex; flex-direction: column; gap: 14px; }
-/* wide enough for the five buttons in one row (macOS fonts are wider); Donate sits on the left */
-.modal:has(.about) { width: 600px; }
+/* wide enough for the five buttons in one row (macOS fonts are wider); Buy me a coffee sits on the left */
+.modal:has(.about) { width: 700px; }
 .modal:has(.about) .modal-f > :first-child { margin-right: auto; }
 .about-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 2px; }
 .about-logo { position: relative; width: 112px; height: 112px; margin-bottom: 6px; }
