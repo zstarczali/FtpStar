@@ -1,14 +1,18 @@
 mod ai;
 mod ollama;
+pub mod adf;
 pub mod agon;
 pub mod archive;
 pub mod cbm;
+pub mod diskimg;
 mod claude_cli;
 pub mod commands;
 pub mod conn;
 pub mod discover;
 pub mod ftp;
 pub mod gdrive;
+pub mod hdf;
+pub mod image;
 pub mod local;
 pub mod nextsd;
 pub mod onedrive;
@@ -21,6 +25,7 @@ pub mod thumb;
 pub mod ultimate;
 mod update;
 mod usage;
+pub mod vhd;
 pub mod xfer;
 
 use commands::AppState;
@@ -33,7 +38,7 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = builder.enable_macos_default_menu(false).menu(|app| {
         use tauri::menu::{Menu, PredefinedMenuItem as P, Submenu};
-        let app_menu = Submenu::with_items(app, "FtpStar", true, &[
+        let app_menu = Submenu::with_items(app, "FileStar", true, &[
             &P::hide(app, None)?,
             &P::hide_others(app, None)?,
             &P::show_all(app, None)?,
@@ -52,8 +57,8 @@ pub fn run() {
         Menu::with_items(app, &[&app_menu, &edit])
     });
     builder
-        // a second start (a disk image double-clicked while FtpStar runs) hands
-        // its files to this instance instead of opening another FtpStar
+        // a second start (a disk image double-clicked while FileStar runs) hands
+        // its files to this instance instead of opening another FileStar
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             // an upload from GitStar, or disk images to open (never both: a .d64 to upload is not opened)
             match commands::upload_request(args.clone()) {
@@ -74,13 +79,13 @@ pub fn run() {
                 Some(req) => commands::request_upload(app.handle(), req),
                 None => commands::open_files(app.handle(), commands::disk_images(std::env::args().skip(1))),
             }
-            let dir = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir().join("FtpStar"));
+            let dir = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir().join("FileStar"));
             usage::init(app.handle().clone(), dir.clone());
             app.manage(AppState::new(settings::Store::load(dir)));
             // the windows are created only now, so their first calls find the state
             for label in ["splashscreen", "main"] {
                 if let Err(e) = commands::create_window(app.handle(), label) {
-                    eprintln!("FtpStar: could not create the {label} window: {e}");
+                    eprintln!("FileStar: could not create the {label} window: {e}");
                 }
             }
             // fallback: never leave the user with only the splash
@@ -130,6 +135,10 @@ pub fn run() {
             commands::cbm_dir_read,
             commands::cbm_dir_write,
             commands::cbm_create,
+            commands::adf_info,
+            commands::adf_info_path,
+            commands::adf_create,
+            commands::hdf_create,
             commands::cbm_dir_read_path,
             commands::cbm_dir_write_path,
             commands::take_open_files,
@@ -169,7 +178,7 @@ pub fn run() {
             update::update_server_check,
         ])
         .build(tauri::generate_context!())
-        .expect("error while running FtpStar")
+        .expect("error while running FileStar")
         .run(|_app, _event| {
             // macOS hands double-clicked files to the running app as an event
             #[cfg(target_os = "macos")]

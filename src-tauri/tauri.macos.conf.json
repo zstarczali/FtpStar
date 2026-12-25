@@ -2,7 +2,8 @@
   "bundle": {
     "licenseFile": null,
     "resources": {
-      "icons/disk/cbm-disk.icns": "cbm-disk.icns"
+      "icons/disk/cbm-disk.icns": "cbm-disk.icns",
+      "icons/disk/amiga-disk.icns": "amiga-disk.icns"
     }
   }
 }

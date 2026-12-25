@@ -142,7 +142,7 @@ impl Settings {
 pub struct Site {
     pub id: String,
     pub name: String,
-    /// ftp | ftps | ftps-implicit | sftp | s3 | onedrive | gdrive | smb | nextsd | cbm | ultimate | agon
+    /// ftp | ftps | ftps-implicit | sftp | s3 | onedrive | gdrive | smb | nextsd | cbm | adf | ultimate | agon
     pub protocol: String,
     pub host: String,
     /// 0 = the protocol's default
@@ -177,13 +177,13 @@ pub struct Site {
     pub gdrive_account: String,
     /// ZX Spectrum Next SD card image (CSpect, ZEsarUX)
     pub sd_image: String,
-    /// Commodore disk image (.d64 / .d71 / .d81)
+    /// Commodore (.d64 / .d71 / .d81) or Amiga (.adf, .hdf, .vhd) disk image
     pub disk_image: String,
     /// Agon: serial port ("/dev/cu.usbserial-…", "COM3"); empty = the only CH340 one
     pub agon_port: String,
     /// Agon: the receiver program typed in console mode ("recv", "ymodem -r")
     pub agon_receiver: String,
-    /// Agon: the VDP's console mode is on, so FtpStar types the commands itself
+    /// Agon: the VDP's console mode is on, so FileStar types the commands itself
     pub agon_console: bool,
     /// Agon: envenomator's ymodem is installed, so `ymodem -s` can send files here (downloads)
     pub agon_ymodem_send: bool,

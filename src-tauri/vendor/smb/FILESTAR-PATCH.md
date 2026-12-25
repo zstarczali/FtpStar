@@ -1,4 +1,4 @@
-# smb 0.13.0, patched for FtpStar
+# smb 0.13.0, patched for FileStar
 
 A copy of the `smb` crate (https://github.com/afiffon/smb-rs, MIT) with one change,
 used through `[patch.crates-io]` in `src-tauri/Cargo.toml`:

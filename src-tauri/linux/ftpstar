@@ -1,0 +1,3 @@
+#!/bin/sh
+# FileStar under its old name: for the updater of FtpStar 0.9.8 and older, and for GitStar.
+exec /usr/bin/filestar "$@"

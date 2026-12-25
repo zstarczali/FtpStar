@@ -103,6 +103,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "amiga-ffs"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea4e51732fd5540d4ec94139f6e717461f76ec700f582ba091e5c2a4bc749252"
+
+[[package]]
+name = "amiga-rdb"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d9d964ab16686052675527724260c536aa4094fc57d0beb78650d4795afd5dab"
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -609,6 +621,20 @@ name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
+dependencies = [
+ "bytemuck_derive",
+]
+
+[[package]]
+name = "bytemuck_derive"
+version = "1.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a1f896587b6f2c069c73d2f0913e2d590c3990285cd2f0b6aa02b786b4c679c"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
 
 [[package]]
 name = "byteorder"
@@ -1288,6 +1314,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "delharc"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9cfdcd2bee8dc367afd9064f3b0849156a4c29fc70d98370dae62773594d04dd"
+dependencies = [
+ "bitflags 2.13.2",
+ "bytemuck",
+ "chrono",
+ "memchr",
+]
+
+[[package]]
 name = "der"
 version = "0.7.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1402,6 +1440,17 @@ dependencies = [
  "option-ext",
  "redox_users",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "disk-core"
+version = "0.3.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35c9c09c28efb3f24e0b338cc42794acd5428eea320cb220449705278c0ef05b"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "serde",
 ]
 
 [[package]]
@@ -1756,6 +1805,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
+name = "fatfs"
+version = "0.3.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05669f8e7e2d7badc545c513710f0eba09c2fbef683eb859fd79c46c355048e0"
+dependencies = [
+ "bitflags 1.3.2",
+ "byteorder",
+ "chrono",
+ "log",
+]
+
+[[package]]
 name = "fax"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1810,6 +1871,50 @@ checksum = "38e2275cc4e4fc009b0669731a1e5ab7ebf11f469eaede2bab9309a5b4d6057f"
 dependencies = [
  "memoffset",
  "rustc_version",
+]
+
+[[package]]
+name = "filestar"
+version = "0.9.9"
+dependencies = [
+ "amiga-ffs",
+ "amiga-rdb",
+ "arboard",
+ "base64 0.22.1",
+ "cc",
+ "chrono",
+ "delharc",
+ "disk-core",
+ "fatfs",
+ "flate2",
+ "fs-amiga",
+ "futures-util",
+ "getrandom 0.3.4",
+ "image",
+ "mdns-sd",
+ "reqwest 0.12.28",
+ "russh",
+ "russh-sftp",
+ "rust-s3",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "serialport",
+ "sevenz-rust2",
+ "sha2 0.10.9",
+ "smb",
+ "smb-rpc",
+ "suppaftp",
+ "tar",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-window-state",
+ "tokio",
+ "urlencoding",
+ "webpki-roots",
+ "zip",
 ]
 
 [[package]]
@@ -1912,41 +2017,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "ftpstar"
-version = "0.9.7"
+name = "fs-amiga"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17876245619e27bd1d794e591dfb18fe43a8b0a7c1d5bcdd34c2bad9453098b8"
 dependencies = [
- "arboard",
- "base64 0.22.1",
- "cc",
- "chrono",
- "flate2",
- "futures-util",
- "getrandom 0.3.4",
- "image",
- "mdns-sd",
- "reqwest 0.12.28",
- "russh",
- "russh-sftp",
- "rust-s3",
- "rustls-native-certs",
- "serde",
- "serde_json",
- "serialport",
- "sevenz-rust2",
- "sha2 0.10.9",
- "smb",
- "smb-rpc",
- "suppaftp",
- "tar",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-single-instance",
- "tauri-plugin-window-state",
- "tokio",
- "urlencoding",
- "webpki-roots",
- "zip",
+ "anyhow",
+ "byteorder",
+ "disk-core",
+ "tempfile",
 ]
 
 [[package]]

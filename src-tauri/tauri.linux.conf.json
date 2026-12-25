@@ -2,21 +2,34 @@
   "bundle": {
     "linux": {
       "deb": {
+        "conflicts": ["ftp-star"],
+        "replaces": ["ftp-star"],
         "files": {
-          "/usr/share/mime/packages/ftpstar.xml": "linux/ftpstar-mime.xml",
-          "/usr/share/icons/hicolor/32x32/mimetypes/ftpstar-cbm-disk.png": "icons/disk/32.png",
-          "/usr/share/icons/hicolor/64x64/mimetypes/ftpstar-cbm-disk.png": "icons/disk/64.png",
-          "/usr/share/icons/hicolor/128x128/mimetypes/ftpstar-cbm-disk.png": "icons/disk/128.png",
-          "/usr/share/icons/hicolor/256x256/mimetypes/ftpstar-cbm-disk.png": "icons/disk/256.png"
+          "/usr/bin/ftpstar": "linux/ftpstar",
+          "/usr/share/mime/packages/filestar.xml": "linux/filestar-mime.xml",
+          "/usr/share/icons/hicolor/32x32/mimetypes/filestar-cbm-disk.png": "icons/disk/32.png",
+          "/usr/share/icons/hicolor/64x64/mimetypes/filestar-cbm-disk.png": "icons/disk/64.png",
+          "/usr/share/icons/hicolor/128x128/mimetypes/filestar-cbm-disk.png": "icons/disk/128.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/filestar-cbm-disk.png": "icons/disk/256.png",
+          "/usr/share/icons/hicolor/32x32/mimetypes/filestar-amiga-disk.png": "icons/disk/amiga-32.png",
+          "/usr/share/icons/hicolor/64x64/mimetypes/filestar-amiga-disk.png": "icons/disk/amiga-64.png",
+          "/usr/share/icons/hicolor/128x128/mimetypes/filestar-amiga-disk.png": "icons/disk/amiga-128.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/filestar-amiga-disk.png": "icons/disk/amiga-256.png"
         }
       },
       "rpm": {
+        "obsoletes": ["ftp-star"],
         "files": {
-          "/usr/share/mime/packages/ftpstar.xml": "linux/ftpstar-mime.xml",
-          "/usr/share/icons/hicolor/32x32/mimetypes/ftpstar-cbm-disk.png": "icons/disk/32.png",
-          "/usr/share/icons/hicolor/64x64/mimetypes/ftpstar-cbm-disk.png": "icons/disk/64.png",
-          "/usr/share/icons/hicolor/128x128/mimetypes/ftpstar-cbm-disk.png": "icons/disk/128.png",
-          "/usr/share/icons/hicolor/256x256/mimetypes/ftpstar-cbm-disk.png": "icons/disk/256.png"
+          "/usr/bin/ftpstar": "linux/ftpstar",
+          "/usr/share/mime/packages/filestar.xml": "linux/filestar-mime.xml",
+          "/usr/share/icons/hicolor/32x32/mimetypes/filestar-cbm-disk.png": "icons/disk/32.png",
+          "/usr/share/icons/hicolor/64x64/mimetypes/filestar-cbm-disk.png": "icons/disk/64.png",
+          "/usr/share/icons/hicolor/128x128/mimetypes/filestar-cbm-disk.png": "icons/disk/128.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/filestar-cbm-disk.png": "icons/disk/256.png",
+          "/usr/share/icons/hicolor/32x32/mimetypes/filestar-amiga-disk.png": "icons/disk/amiga-32.png",
+          "/usr/share/icons/hicolor/64x64/mimetypes/filestar-amiga-disk.png": "icons/disk/amiga-64.png",
+          "/usr/share/icons/hicolor/128x128/mimetypes/filestar-amiga-disk.png": "icons/disk/amiga-128.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/filestar-amiga-disk.png": "icons/disk/amiga-256.png"
         }
       }
     }

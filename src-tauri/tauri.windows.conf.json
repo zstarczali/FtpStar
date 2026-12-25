@@ -1,7 +1,8 @@
 {
   "bundle": {
     "resources": {
-      "icons/disk/cbm-disk.ico": "cbm-disk.ico"
+      "icons/disk/cbm-disk.ico": "cbm-disk.ico",
+      "icons/disk/amiga-disk.ico": "amiga-disk.ico"
     },
     "windows": {
       "nsis": {

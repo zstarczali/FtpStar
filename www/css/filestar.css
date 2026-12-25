@@ -1,4 +1,4 @@
-/* FtpStar – two-pane layout on top of the shared GitStar theme (app.css) */
+/* FileStar – two-pane layout on top of the shared GitStar theme (app.css) */
 
 #main { flex: 1; display: flex; min-height: 0; }
 

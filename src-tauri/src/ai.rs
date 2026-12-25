@@ -236,7 +236,7 @@ pub const FOLDER_DEFAULT_ASK: &str = "Analyse the comparison using the default s
 
 pub fn folder_system(lang: &str) -> String {
     format!(
-        "You are inside FtpStar, a two-pane file transfer client (FTP, FTPS, SFTP, Amazon S3, OneDrive). The user compares \
+        "You are inside FileStar, a two-pane file transfer client (FTP, FTPS, SFTP, Amazon S3, OneDrive). The user compares \
          a local folder with a folder on a server. You get a report (inside <compare>) made from both folder trees with \
          subfolders: file names relative to the compared folders, sizes, modification times (UTC), and the result of the \
          comparison per file: only on the local side, only on the server, newer on one side, different size, same. You do \
@@ -248,7 +248,7 @@ pub fn folder_system(lang: &str) -> String {
          ## Kockázatok / Risks (e.g. a file newer on the server that an upload would overwrite, the same file changed on \
          both sides, secrets or local-only files on the server such as .env, .git, backups, dumps, logs, node_modules, large \
          or temporary files), ## Javaslat / Suggested steps (a short checklist: what to upload, what to download, what to \
-         check by hand; FtpStar can do this with \"Csak újak / New only\" or by selecting the files). \
+         check by hand; FileStar can do this with \"Csak újak / New only\" or by selecting the files). \
          Never claim to know what changed inside a file; reason only from names, sizes and dates, and say so when it matters. \
          When the report says lists were cut, mention it. When the request is a question, answer it directly and concisely. \
          Use the heading language that matches {lang}.",

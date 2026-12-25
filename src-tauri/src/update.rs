@@ -1,5 +1,5 @@
 //! Self-update, the same way the Visual Assembler and GitStar do it: the newest version is read
-//! from the download folder's page (links like `FtpStar_0.3.0_x64-setup.exe`, no
+//! from the download folder's page (links like `FileStar_0.3.0_x64-setup.exe`, no
 //! separate manifest), the platform's installer is downloaded with progress events,
 //! then started; the app exits and the installer / a helper script restarts it.
 
@@ -16,10 +16,10 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 
 /// Folder holding the installers; changeable in Settings (`update_server`).
-pub const UPDATE_SERVER_DEFAULT: &str = "https://www.c64va.pro/downloads/FtpStar/";
+pub const UPDATE_SERVER_DEFAULT: &str = "https://www.c64va.pro/downloads/FileStar/";
 
 /// Installer folder on the server, added when only the server address is given.
-const UPDATE_DIR: &str = "downloads/FtpStar/";
+const UPDATE_DIR: &str = "downloads/FileStar/";
 
 /// The update folder's address checked, ending in `/`: https, or http only for
 /// localhost (local test); no user name, query or fragment. A bare server
@@ -67,22 +67,22 @@ fn parse_version_triplet(s: &str) -> Option<(u32, u32, u32)> {
 /// (the names `tauri build` gives the bundles of the GitHub Actions workflow).
 fn update_asset_pattern() -> Option<(&'static str, &'static str)> {
     #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
-    return Some(("FtpStar_", "_arm64-setup.exe"));
+    return Some(("FileStar_", "_arm64-setup.exe"));
     #[cfg(all(target_os = "windows", not(target_arch = "aarch64")))]
-    return Some(("FtpStar_", "_x64-setup.exe"));
+    return Some(("FileStar_", "_x64-setup.exe"));
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    return Some(("FtpStar_", "_aarch64.dmg"));
+    return Some(("FileStar_", "_aarch64.dmg"));
     #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
-    return Some(("FtpStar_", "_x64.dmg"));
+    return Some(("FileStar_", "_x64.dmg"));
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     {
         if std::env::var_os("APPIMAGE").is_some() {
-            return Some(("FtpStar_", "_amd64.AppImage"));
+            return Some(("FileStar_", "_amd64.AppImage"));
         }
         let rpm_based = Path::new("/etc/redhat-release").exists()
             || Path::new("/etc/fedora-release").exists()
             || (!Path::new("/usr/bin/dpkg").exists() && Path::new("/usr/bin/rpm").exists());
-        return if rpm_based { Some(("FtpStar-", "-1.x86_64.rpm")) } else { Some(("FtpStar_", "_amd64.deb")) };
+        return if rpm_based { Some(("FileStar-", "-1.x86_64.rpm")) } else { Some(("FileStar_", "_amd64.deb")) };
     }
     #[allow(unreachable_code)]
     None
@@ -117,7 +117,7 @@ fn find_latest_asset_version(html: &str, prefix: &str, suffix: &str) -> Option<(
 fn http_client(app: &AppHandle, timeout_secs: u64) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(timeout_secs))
-        .user_agent(format!("FtpStar/{}", app.package_info().version))
+        .user_agent(format!("FileStar/{}", app.package_info().version))
         .build()
         .map_err(|e| e.to_string())
 }
@@ -164,7 +164,7 @@ pub async fn check_for_update(app: AppHandle, state: State<'_, AppState>) -> Res
 
 #[cfg(not(target_os = "windows"))]
 fn spawn_update_script(script: &str, args: &[&str]) -> Result<(), String> {
-    let dir = std::env::temp_dir().join("ftpstar").join("update");
+    let dir = std::env::temp_dir().join("filestar").join("update");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let script_path = dir.join("apply-update.sh");
     fs::write(&script_path, script).map_err(|e| e.to_string())?;
@@ -185,7 +185,7 @@ fn spawn_update_script(script: &str, args: &[&str]) -> Result<(), String> {
 
 #[cfg(not(target_os = "windows"))]
 fn dir_writable(dir: &Path) -> bool {
-    let probe = dir.join(".ftpstar-write-test");
+    let probe = dir.join(".filestar-write-test");
     let ok = fs::write(&probe, b"").is_ok();
     let _ = fs::remove_file(&probe);
     ok
@@ -227,7 +227,7 @@ fn launch_update_installer(file: &Path) -> Result<bool, String> {
         };
         let script = r#"PID="$1"; DMG="$2"; TARGET="$3"
 while kill -0 "$PID" 2>/dev/null; do sleep 0.5; done
-MNT=$(mktemp -d /tmp/ftpstar-update.XXXXXX)
+MNT=$(mktemp -d /tmp/filestar-update.XXXXXX)
 # a DMG with a license agreement waits for "Y" on stdin: answer it, or the attach fails
 if ! yes | hdiutil attach -nobrowse -noautoopen -mountpoint "$MNT" "$DMG" >/dev/null 2>&1; then open "$DMG"; exit 1; fi
 SRC=$(ls -d "$MNT"/*.app 2>/dev/null | head -n 1)
@@ -293,7 +293,7 @@ pub async fn download_and_install_update(app: AppHandle, state: State<'_, AppSta
         .ok_or_else(|| tr("Ezen a platformon nincs automatikus frissítés.", "Self-update is not supported on this platform."))?;
     let url = format!("{}{}", update_server(&state), file_name);
 
-    let dir = std::env::temp_dir().join("ftpstar").join("update");
+    let dir = std::env::temp_dir().join("filestar").join("update");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let target = dir.join(&file_name);
     let partial = dir.join(format!("{file_name}.part"));
@@ -345,14 +345,14 @@ mod tests {
 
     #[test]
     fn finds_highest_matching_version() {
-        let html = r#"<a href="FtpStar_0.2.0_x64-setup.exe">
-            <a href="FtpStar_0.10.1_arm64-setup.exe">
-            <a href="FtpStar_0.3.1_x64-setup.exe">
-            <a href="FtpStar-0.9.0-1.x86_64.rpm">"#;
-        assert_eq!(find_latest_asset_version(html, "FtpStar_", "_x64-setup.exe"), Some((0, 3, 1)));
-        assert_eq!(find_latest_asset_version(html, "FtpStar_", "_arm64-setup.exe"), Some((0, 10, 1)));
-        assert_eq!(find_latest_asset_version(html, "FtpStar-", "-1.x86_64.rpm"), Some((0, 9, 0)));
-        assert_eq!(find_latest_asset_version(html, "FtpStar_", "_x64.dmg"), None);
+        let html = r#"<a href="FileStar_0.2.0_x64-setup.exe">
+            <a href="FileStar_0.10.1_arm64-setup.exe">
+            <a href="FileStar_0.3.1_x64-setup.exe">
+            <a href="FileStar-0.9.0-1.x86_64.rpm">"#;
+        assert_eq!(find_latest_asset_version(html, "FileStar_", "_x64-setup.exe"), Some((0, 3, 1)));
+        assert_eq!(find_latest_asset_version(html, "FileStar_", "_arm64-setup.exe"), Some((0, 10, 1)));
+        assert_eq!(find_latest_asset_version(html, "FileStar-", "-1.x86_64.rpm"), Some((0, 9, 0)));
+        assert_eq!(find_latest_asset_version(html, "FileStar_", "_x64.dmg"), None);
     }
 
     #[test]

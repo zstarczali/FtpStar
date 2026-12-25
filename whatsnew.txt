@@ -1,5 +1,57 @@
-FtpStar - What's new
+FileStar - What's new
 ====================
+
+0.9.9
+-----
+- FtpStar has a new name: FileStar. It does much more than FTP by now.
+  - Your sites and settings stay: the program keeps its settings folder.
+  - "Check for updates" of FtpStar installs FileStar. On Windows and
+    from the Linux packages it takes the place of the old program. On
+    a Mac the update keeps the old file name (FtpStar.app); if you
+    install from the .dmg, delete the old FtpStar.app yourself.
+  - "Upload with FileStar" in GitStar needs GitStar 1.0.19 or later on
+    Windows and macOS.
+- Change disks without a site for each one: in the tab of a disk image,
+  double-click another image in the left pane (.d64, .d71, .d81, .adf,
+  .hdf, .vhd) and it opens in the right pane, in place of the old one.
+  A Commodore disk can be followed by an Amiga one. If the new image
+  cannot be opened, the old one stays.
+  - The tab of a saved site comes back with its last disk at the next
+    start. The site's own settings do not change.
+  - To open an image in the left pane instead, for copying from one disk
+    to another: "Open disk image here, on the left" in its context menu.
+- .iso and .img files open like a .zip in the local panes: read-only,
+  browse, open or copy files out of them, extract the whole image.
+  - .iso: CD images with Rock Ridge or Joliet long names. UDF-only discs
+    (some DVDs, Blu-ray) are not supported.
+  - .img: FAT12, FAT16 and FAT32 (with partitions or without), Amiga
+    floppies and hard disks, and CD images; found out from the contents.
+
+0.9.8
+-----
+- Amiga disk images: .adf, 880 KB (DD) and 1.76 MB (HD), with the OFS
+  or FFS file system, read and written by FileStar itself.
+  - In the local pane an .adf opens like a folder (double-click), and
+    the folders in it too: copy files and folders to and from it, new
+    folder, delete, rename, move. Also as a connection of its own
+    ("Amiga ADF / HDF" in the Site Manager, or "Open in a separate tab").
+  - The footer shows the free blocks, the disk's name and its file
+    system. New, empty images: local pane's menu or the Site Manager.
+  - .adf and .hdf files have their own icon, and FileStar opens them when
+    double-clicked in Finder / Explorer.
+  - Disks with a directory cache are read-only. Disks of games and
+    demos with their own loader have no files to show.
+- Amiga hard disk images: .hdf and .vhd (fixed or dynamic), with a
+  partition table (RDB) or without.
+  - The partitions are folders (DH0, DH1...). OFS and FFS partitions are
+    read and written, PFS3 and SFS ones can only be read.
+  - Only the changed blocks are written, so a large image is fast too.
+  - New, empty image: 4 to 2000 MB, with one FFS partition.
+- LHA archives: .lha and .lzh files open like a folder in the local
+  panes too, read-only, and can be extracted like .zip and .7z. Files
+  can be copied from them straight into an .adf or .hdf.
+- Files can be copied from an archive (.zip, .7z...) straight into a
+  disk image.
 
 0.9.7
 -----
@@ -9,8 +61,8 @@ FtpStar - What's new
 0.9.6
 -----
 - Commodore disk images (.d64, .d71, .d81) have their own icon, a
-  floppy disk, instead of FtpStar's. The installer sets it on Windows
-  and macOS, and the .deb and .rpm packages on Linux (there FtpStar
+  floppy disk, instead of FileStar's. The installer sets it on Windows
+  and macOS, and the .deb and .rpm packages on Linux (there FileStar
   is now offered for opening these files too).
 
 0.9.5
@@ -35,7 +87,7 @@ FtpStar - What's new
   VDP still sends every byte over USB, but no longer draws and
   scrolls them. Copy the new sendhex.bin to the Agon's /bin.
 - Agon: the site's settings list the setup steps, and a button saves
-  recv.bin and sendhex.bin to the SD card's /bin folder (FtpStar
+  recv.bin and sendhex.bin to the SD card's /bin folder (FileStar
   carries them), and can add VDU 23 0 254 1 to autoexec.txt, once.
 - Agon: when "Download with envenomator's ymodem" is ticked but
   ymodem is not installed (MOS says "Invalid command"), the download
@@ -47,12 +99,12 @@ FtpStar - What's new
   or ymodem -s) in the site's settings takes effect at once, also on
   an open connection; before, the connected tab kept the old ones.
 - Agon: when the Agon's sendhex is an older one (it prints the file
-  on the Agon's screen), FtpStar puts its own in /bin over the cable,
+  on the Agon's screen), FileStar puts its own in /bin over the cable,
   once a session.
 - Agon: the Console window's "Upload recv and sendhex" button puts
-  FtpStar's Agon programs in /bin over the cable.
+  FileStar's Agon programs in /bin over the cable.
 - Agon: faster folder view. A folder is listed with one command
-  (dir -l <folder>, no cd before it), and FtpStar goes on as soon as
+  (dir -l <folder>, no cd before it), and FileStar goes on as soon as
   MOS prints its prompt. Uploads end as soon as the receiver is done
   instead of after a fixed wait.
 - Agon: Copy and Paste within the Agon copies on the Agon itself (MOS
@@ -63,7 +115,7 @@ FtpStar - What's new
   on the server (on the Agon: rename), for every connection type.
 - Agon: an empty target folder means the root (/), not the folder MOS
   happens to be in.
-- Agon: a missing sendhex is put in /bin by FtpStar itself (with the
+- Agon: a missing sendhex is put in /bin by FileStar itself (with the
   receiver) at the first download; a missing receiver is reported at
   once instead of after a minute.
 
@@ -72,16 +124,16 @@ FtpStar - What's new
 - Agon Light 2 / Console8 over its USB cable: a new site type,
   "Agon Light 2 / Console8 (USB serial)". With the VDP's console mode
   (type VDU 23 0 254 1 on the Agon, or put it in autoexec.txt) the
-  right pane is a real folder view: FtpStar types the MOS commands
+  right pane is a real folder view: FileStar types the MOS commands
   (cd, dir -l, mkdir, delete, rename) and reads their answers.
   - Uploads go as one YMODEM-1K batch, with progress, retries and
-    Stop, to a receiver FtpStar starts in the folder shown (recv, or
+    Stop, to a receiver FileStar starts in the folder shown (recv, or
     ymodem -r; VDP 2.16 or later).
   - Downloads and Edit read the file with sendhex (put sendhex.bin,
     from LZ80N-Agon's tools, in the Agon's /bin), checked by size and
     CRC-32; envenomator's ymodem (ymodem -s) can be chosen instead.
   - Double-click a .bin (or "Run on the Agon", with arguments if you
-    like) to start it; while it runs FtpStar sends no MOS commands.
+    like) to start it; while it runs FileStar sends no MOS commands.
   - The Console window shows the Agon's text and sends command lines,
     Escape and Ctrl-C; Reset restarts the whole Agon (autoexec.txt
     runs again). Games that read the keyboard matrix cannot be
@@ -119,7 +171,7 @@ FtpStar - What's new
   Samba and NAS boxes through Bonjour, Windows computers through
   network discovery (WS-Discovery, with their NetBIOS names).
   Works with the Mac's own file sharing too. When the server refuses
-  the login (a disabled guest login, a wrong password), FtpStar asks
+  the login (a disabled guest login, a wrong password), FileStar asks
   for the user name and password and connects again.
 - Google Drive: "My Drive" with sign-in in the browser. Needs your own
   OAuth client of type "Desktop app" (see README). Google Docs,
@@ -138,17 +190,17 @@ FtpStar - What's new
 -----
 - Upload from GitStar: the target folder is picked from the server's
   own folders in a drop-down list (open a subfolder, go up, or make a
-  new folder), so a mistyped path cannot be given. FtpStar connects
+  new folder), so a mistyped path cannot be given. FileStar connects
   as soon as the window opens; a remembered folder that is gone falls
   back to the site's start folder.
 
 0.8.3
 -----
 - Upload from GitStar: files selected in GitStar (staged or changed)
-  can be handed to FtpStar, which asks for a saved site and a target
+  can be handed to FileStar, which asks for a saved site and a target
   folder, then uploads them in a queue. The folder structure under the
   repository can be kept; the choice is remembered per repository.
-  A running FtpStar takes the files over, otherwise it starts.
+  A running FileStar takes the files over, otherwise it starts.
 
 0.8.2
 -----
@@ -164,8 +216,8 @@ FtpStar - What's new
 - Fix (macOS): connections to devices on the local network (an
   Ultimate, a NAS, an FTP server at home) failed with "No route to
   host" (os error 65), because macOS was never asked for the Local
-  Network permission. FtpStar now asks for it at the first such
-  connection; allow it, or switch FtpStar on later in System Settings
+  Network permission. FileStar now asks for it at the first such
+  connection; allow it, or switch FileStar on later in System Settings
   → Privacy & Security → Local Network.
 
 0.8.0
@@ -219,14 +271,14 @@ FtpStar - What's new
 0.6.0
 -----
 - Commodore disk images: .d64 (1541), .d71 (1571) and .d81 (1581),
-  read and written by FtpStar itself, no other program needed.
+  read and written by FileStar itself, no other program needed.
   - In the local pane a disk image opens like a folder (double-click):
     copy files to and from the server, another folder or another
     image, delete, rename, open a file (e.g. a .prg in VICE). The file
     type is the extension (.prg, .seq, .usr, .del). Every change is
     written to the image at once.
   - Also as a connection of its own (Site Manager, or "Open in a
-    separate tab"), and FtpStar opens .d64 / .d71 / .d81 files
+    separate tab"), and FileStar opens .d64 / .d71 / .d81 files
     double-clicked in Finder / Explorer.
   - The footer shows the free blocks ("600 / 664 blocks free") and
     the directory entries.
@@ -241,7 +293,7 @@ FtpStar - What's new
 0.5.5
 -----
 - ZX Spectrum Next SD images: hdfmonkey is now installed together with
-  FtpStar on every platform, no separate download is needed. Another
+  FileStar on every platform, no separate download is needed. Another
   one can be set in Settings > General (it was per connection in the
   Site Manager; a path set there is no longer used).
 - File names with accents are right on every platform, images and
@@ -306,7 +358,7 @@ FtpStar - What's new
   instead of installing it. The disk image carried a license
   agreement, which stopped the silent mount. The macOS .dmg has no
   license page any more, and the updater accepts one if present, so
-  FtpStar replaces itself and restarts, as on Windows.
+  FileStar replaces itself and restarts, as on Windows.
 
 0.4.3
 -----
@@ -327,7 +379,7 @@ FtpStar - What's new
 -----
 - Fix: OneDrive sign-in failed with AADSTS9002346 when the Azure app
   (its client id in Settings) is registered for personal Microsoft
-  accounts only. FtpStar now switches to the /consumers sign-in
+  accounts only. FileStar now switches to the /consumers sign-in
   endpoint by itself.
 
 0.4.1
@@ -350,7 +402,7 @@ FtpStar - What's new
   it to open the panel. The panel no longer opens by itself.
 - The progress bar under the toolbar now also runs while a folder is
   listed and while files are transferred.
-- About: link to the website (www.c64va.pro/ftpstar.html).
+- About: link to the website (www.c64va.pro/filestar.html).
 - The splash screen stays 3 seconds, as in GitStar.
 - Fix: a missing folder on the server (typed in the path box) showed an
   empty list instead of an error (FTP: some servers answer LIST of a
@@ -370,7 +422,7 @@ FtpStar - What's new
   transfer queue, between two connections through a temporary folder.
   After a cut the originals are removed only once they arrived; cut
   files are shown dimmed until then, Esc cancels.
-- Local files copied in FtpStar go on the system clipboard as well,
+- Local files copied in FileStar go on the system clipboard as well,
   so they can be pasted in Explorer / Finder; files copied there can
   be pasted into the local pane too (before: only the remote one).
 - Properties (right-click or Alt+Enter): name, location, type, size
@@ -396,7 +448,7 @@ FtpStar - What's new
   cut off.
 - About window laid out like GitStar's: feature tags, version / system /
   settings folder details and a centred footer.
-- License text names the servers and cloud services FtpStar connects to.
+- License text names the servers and cloud services FileStar connects to.
 
 0.1.0
 -----
@@ -413,6 +465,6 @@ FtpStar - What's new
 - Folder compare highlights missing, different and newer files.
 - FTPS data connections resume the control connection's TLS session
   (required by FileZilla Server, vsftpd and others).
-- Self-update from https://www.c64va.pro/downloads/FtpStar/, Donate
+- Self-update from https://www.c64va.pro/downloads/FileStar/, Donate
   button, closing a tab asks first.
 - GitStar themes, Hungarian and English UI.

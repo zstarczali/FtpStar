@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "FtpStar",
-  "version": "0.9.7",
+  "productName": "FileStar",
+  "version": "0.9.9",
   "identifier": "hu.ftpstar.app",
   "build": {
     "frontendDist": "../www"
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "FtpStar",
+        "title": "FileStar",
         "width": 1400,
         "height": 880,
         "minWidth": 960,
@@ -23,7 +23,7 @@
       },
       {
         "label": "splashscreen",
-        "title": "FtpStar",
+        "title": "FileStar",
         "url": "splash.html",
         "width": 460,
         "height": 300,
@@ -42,13 +42,14 @@
   "bundle": {
     "active": true,
     "license": "MIT",
+    "publisher": "FileStar",
     "targets": "all",
     "externalBin": [
-      "binaries/ftpstar-hdfmonkey"
+      "binaries/filestar-hdfmonkey"
     ],
     "resources": {
       "hdfmonkey/COPYING": "hdfmonkey/COPYING.txt",
-      "hdfmonkey/README.ftpstar.txt": "hdfmonkey/README.txt"
+      "hdfmonkey/README.filestar.txt": "hdfmonkey/README.txt"
     },
     "icon": [
       "icons/32x32.png",
@@ -67,7 +68,17 @@
         ],
         "name": "Commodore disk image",
         "description": "Commodore 1541 / 1571 / 1581 disk image",
-        "mimeType": "application/x-ftpstar-cbm-disk",
+        "mimeType": "application/x-filestar-cbm-disk",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "adf",
+          "hdf"
+        ],
+        "name": "Amiga disk image",
+        "description": "Amiga disk image",
+        "mimeType": "application/x-filestar-amiga-disk",
         "role": "Editor"
       }
     ],

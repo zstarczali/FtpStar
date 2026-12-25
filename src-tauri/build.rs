@@ -13,8 +13,8 @@ fn main() {
 }
 
 /// Compiles hdfmonkey for the target as the Tauri sidecar
-/// binaries/ftpstar-hdfmonkey-<target>; it is a separate (GPL) program, so it
-/// is never linked into FtpStar. It must exist before tauri_build runs.
+/// binaries/filestar-hdfmonkey-<target>; it is a separate (GPL) program, so it
+/// is never linked into FileStar. It must exist before tauri_build runs.
 fn build_hdfmonkey() {
     println!("cargo:rerun-if-changed=hdfmonkey");
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
@@ -57,10 +57,10 @@ fn build_hdfmonkey() {
         String::from_utf8_lossy(&out.stderr)
     );
 
-    let sidecar = root.join("binaries").join(format!("ftpstar-hdfmonkey-{target}{}", if windows { ".exe" } else { "" }));
+    let sidecar = root.join("binaries").join(format!("filestar-hdfmonkey-{target}{}", if windows { ".exe" } else { "" }));
     copy_if_changed(&built, &sidecar);
     // for tests/nextsd.rs
-    println!("cargo:rustc-env=FTPSTAR_BUILT_HDFMONKEY={}", built.display());
+    println!("cargo:rustc-env=FILESTAR_BUILT_HDFMONKEY={}", built.display());
 }
 
 /// An unchanged file keeps its date, so it does not start a new build.
