@@ -82,11 +82,6 @@
         "role": "Editor"
       }
     ],
-    "windows": {
-      "nsis": {
-        "installerHooks": "windows/hooks.nsh"
-      }
-    },
     "macOS": {
       "signingIdentity": "-"
     }
