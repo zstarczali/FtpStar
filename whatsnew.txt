@@ -1,6 +1,32 @@
 FtpStar - What's new
 ====================
 
+0.9.8
+-----
+- Amiga disk images: .adf, 880 KB (DD) and 1.76 MB (HD), with the OFS
+  or FFS file system, read and written by FtpStar itself.
+  - In the local pane an .adf opens like a folder (double-click), and
+    the folders in it too: copy files and folders to and from it, new
+    folder, delete, rename, move. Also as a connection of its own
+    ("Amiga ADF / HDF" in the Site Manager, or "Open in a separate tab").
+  - The footer shows the free blocks, the disk's name and its file
+    system. New, empty images: local pane's menu or the Site Manager.
+  - .adf and .hdf files have their own icon, and FtpStar opens them when
+    double-clicked in Finder / Explorer.
+  - Disks with a directory cache are read-only. Disks of games and
+    demos with their own loader have no files to show.
+- Amiga hard disk images: .hdf and .vhd (fixed or dynamic), with a
+  partition table (RDB) or without.
+  - The partitions are folders (DH0, DH1...). OFS and FFS partitions are
+    read and written, PFS3 and SFS ones can only be read.
+  - Only the changed blocks are written, so a large image is fast too.
+  - New, empty image: 4 to 2000 MB, with one FFS partition.
+- LHA archives: .lha and .lzh files open like a folder in the local
+  panes too, read-only, and can be extracted like .zip and .7z. Files
+  can be copied from them straight into an .adf or .hdf.
+- Files can be copied from an archive (.zip, .7z...) straight into a
+  disk image.
+
 0.9.7
 -----
 - The Donate button in the toolbar and the About dialog is now called

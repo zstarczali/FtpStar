@@ -1,4 +1,4 @@
-//! Compressed archives (.zip, .7z, .tar, .tar.gz / .tgz) in the local panes:
+//! Compressed archives (.zip, .7z, .tar, .tar.gz / .tgz, .lha / .lzh) in the local panes:
 //! opened like a folder ("/a/b.zip/docs/readme.txt"), read-only. Files are
 //! copied out of them by extracting, and "Extract" unpacks the whole package.
 
@@ -17,6 +17,7 @@ enum Kind {
     Tar,
     TarGz,
     SevenZ,
+    Lha,
 }
 
 fn kind(name: &str) -> Option<Kind> {
@@ -29,6 +30,8 @@ fn kind(name: &str) -> Option<Kind> {
         Some(Kind::Tar)
     } else if n.ends_with(".7z") {
         Some(Kind::SevenZ)
+    } else if n.ends_with(".lha") || n.ends_with(".lzh") {
+        Some(Kind::Lha)
     } else {
         None
     }
@@ -102,6 +105,59 @@ fn seven_err(path: &Path, e: sevenz_rust2::Error) -> String {
     format!("{}: {s}", path.display())
 }
 
+type Lha = delharc::LhaDecodeReader<BufReader<File>>;
+
+fn lha_err(path: &Path, e: impl std::fmt::Display) -> String {
+    format!("{}: {e}", path.display())
+}
+
+/// At its first member.
+fn open_lha(path: &Path) -> Result<Lha, String> {
+    let f = BufReader::new(File::open(path).map_err(|e| lha_err(path, e))?);
+    delharc::LhaDecodeReader::new(f).map_err(|e| lha_err(path, e))
+}
+
+/// The "a/b" path of a member and whether it is a folder; None for a link or a member without a name.
+/// Most of these archives are from the Amiga: Latin-1 names, with characters
+/// Windows cannot have ("{3f}", as in the Amiga disk images).
+fn lha_name(h: &delharc::LhaHeader) -> Option<(String, bool)> {
+    if h.parse_unix_permissions().is_some_and(|p| p.is_link()) {
+        return None;
+    }
+    let (mut path, mut file) = (vec![], vec![]);
+    for x in h.iter_extra() {
+        match x {
+            [1, d @ ..] => file = d.to_vec(),
+            [2, d @ ..] => path = d.to_vec(),
+            _ => {}
+        }
+    }
+    if file.is_empty() {
+        file = h.filename.to_vec();
+    }
+    // the Amiga puts the file comment after the name
+    file.truncate(file.iter().position(|b| *b == 0).unwrap_or(file.len()));
+    path.push(b'/');
+    path.extend(file);
+    let sep = |b: &u8| matches!(*b, b'/' | b'\\' | 0xff);
+    let dir = h.is_directory() || path.last().is_some_and(sep);
+    let mut out = vec![];
+    for p in path.split(sep).filter(|p| !p.is_empty() && *p != b".") {
+        if p == b".." {
+            return None;
+        }
+        out.push(match std::str::from_utf8(p) {
+            Ok(s) if !s.is_ascii() => s.chars().map(|c| if c.is_control() || ":*?\"<>|".contains(c) { '_' } else { c }).collect(),
+            _ => crate::adf::host_name(p),
+        });
+    }
+    if out.is_empty() { None } else { Some((out.join("/"), dir)) }
+}
+
+fn lha_time(h: &delharc::LhaHeader) -> Option<i64> {
+    h.parse_last_modified().to_local().map(|t| t.timestamp())
+}
+
 fn open_tar(path: &Path, k: Kind) -> Result<tar::Archive<Box<dyn Read>>, String> {
     let f = BufReader::new(File::open(path).map_err(|e| format!("{}: {e}", path.display()))?);
     let r: Box<dyn Read> = if k == Kind::TarGz { Box::new(flate2::read::GzDecoder::new(f)) } else { Box::new(f) };
@@ -135,6 +191,22 @@ fn build_index(path: &Path) -> Result<BTreeMap<String, Item>, String> {
         for i in 0..z.len() {
             let e = z.by_index_raw(i).map_err(|e| e.to_string())?;
             add(e.name(), e.is_dir(), e.size(), zip_time(e.last_modified()));
+        }
+    } else if k == Kind::Lha {
+        let mut r = open_lha(path)?;
+        let mut any = false;
+        loop {
+            if let Some((name, dir)) = lha_name(r.header()) {
+                add(&name, dir, r.header().original_size, lha_time(r.header()));
+                any = true;
+            }
+            match r.seek_next_file() {
+                Ok(true) => {}
+                Ok(false) => break,
+                // cut off, or something after the end: what is before it can be used
+                Err(_) if any => break,
+                Err(e) => return Err(lha_err(path, e)),
+            }
         }
     } else {
         let mut a = open_tar(path, k)?;
@@ -213,7 +285,7 @@ pub fn walk(arch: &Path, inner: &str) -> Result<Vec<WalkItem>, String> {
         .collect())
 }
 
-fn set_mtime(p: &Path, mtime: Option<i64>) {
+pub(crate) fn set_mtime(p: &Path, mtime: Option<i64>) {
     if let Some(t) = mtime.filter(|t| *t > 0) {
         if let Ok(f) = std::fs::OpenOptions::new().write(true).open(p) {
             let _ = f.set_modified(UNIX_EPOCH + std::time::Duration::from_secs(t as u64));
@@ -293,6 +365,34 @@ pub fn extract(arch: &Path, inner: &str, to: &Path) -> Result<(), String> {
                 write(&dst, &mut e, mtime)?;
             }
         }
+    } else if k == Kind::Lha {
+        let mut r = open_lha(arch)?;
+        loop {
+            if let Some((name, dir)) = lha_name(r.header()) {
+                if let Some(dst) = target(&name) {
+                    if dir {
+                        std::fs::create_dir_all(&dst).map_err(|e| err(&dst, e))?;
+                    } else {
+                        if !r.is_decoder_supported() {
+                            let m = String::from_utf8_lossy(&r.header().compression).into_owned();
+                            return Err(crate::settings::tr(&format!("{name}: ismeretlen LHA tömörítés ({m})"), &format!("{name}: unknown LHA compression ({m})")));
+                        }
+                        let mtime = lha_time(r.header());
+                        write(&dst, &mut r, mtime)?;
+                        if !r.crc_is_ok() {
+                            let _ = std::fs::remove_file(&dst);
+                            return Err(crate::settings::tr(&format!("{name}: sérült a tömörített fájlban (hibás CRC)"), &format!("{name}: damaged in the archive (wrong CRC)")));
+                        }
+                    }
+                    if !whole_dir {
+                        break;
+                    }
+                }
+            }
+            if !r.seek_next_file().map_err(|e| lha_err(arch, e))? {
+                break;
+            }
+        }
     } else {
         let mut a = open_tar(arch, k)?;
         for e in a.entries().map_err(|e| err(arch, e))? {
@@ -327,7 +427,7 @@ pub fn extract_temp(path: &str) -> Result<String, String> {
 pub fn default_folder(arch: &Path) -> PathBuf {
     let n = arch.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let l = n.to_lowercase();
-    let stem = [".tar.gz", ".tgz", ".tar", ".zip", ".jar", ".7z"].iter().find(|e| l.ends_with(*e)).map(|e| &n[..n.len() - e.len()]).unwrap_or(&n);
+    let stem = [".tar.gz", ".tgz", ".tar", ".zip", ".jar", ".7z", ".lha", ".lzh"].iter().find(|e| l.ends_with(*e)).map(|e| &n[..n.len() - e.len()]).unwrap_or(&n);
     arch.with_file_name(if stem.is_empty() { "archive" } else { stem })
 }
 
@@ -385,6 +485,67 @@ mod tests {
         extract(&sp, "", &dir.join("s")).unwrap();
         let got: Vec<_> = walk(&sp, "").unwrap().into_iter().filter(|w| w.rel.ends_with("b.txt")).collect();
         assert_eq!(std::fs::read(dir.join("s").join(&got[0].rel)).unwrap(), b"hello");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn crc16(b: &[u8]) -> u16 {
+        b.iter().fold(0u16, |c, b| (0..8).fold(c ^ *b as u16, |c, _| if c & 1 == 1 { c >> 1 ^ 0xA001 } else { c >> 1 }))
+    }
+
+    /// A stored member with a level 0 header, as the Amiga's LhA writes it.
+    fn member(name: &[u8], method: &[u8], data: &[u8]) -> Vec<u8> {
+        let mut h = method.to_vec();
+        h.extend((data.len() as u32).to_le_bytes());
+        h.extend((data.len() as u32).to_le_bytes());
+        h.extend([0x00, 0x60, 0x21, 0x28, 0x20, 0, name.len() as u8]); // 2000-01-01 12:00
+        h.extend(name);
+        h.extend(crc16(data).to_le_bytes());
+        let mut out = vec![h.len() as u8, h.iter().fold(0u8, |s, b| s.wrapping_add(*b))];
+        out.extend(h);
+        out.extend(data);
+        out
+    }
+
+    #[test]
+    fn lha() {
+        use chrono::TimeZone;
+        let dir = std::env::temp_dir().join(format!("ftpstar-lha-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("t.LHA");
+        let all = [
+            member(b"Game/ReadMe\0a comment", b"-lh0-", b"hello"),
+            member(b"Game/what?.\xe9", b"-lh0-", b"x"),
+            member(b"Empty\\", b"-lhd-", b""),
+            member(b"../evil", b"-lh0-", b"no"),
+            member(b"new", b"-lh9-", b"abc"),
+        ]
+        .concat();
+        let mut b = all.clone();
+        b.push(0);
+        std::fs::write(&p, &b).unwrap();
+        assert!(inside(&p.join("Game").display().to_string()));
+        assert_eq!(default_folder(&p), dir.join("t"));
+        let names: Vec<_> = walk(&p, "").unwrap().into_iter().map(|w| (w.rel, w.dir, w.size)).collect();
+        let want = [("Empty", true, 0), ("Game", true, 0), ("Game/ReadMe", false, 5), ("Game/what{3f}.\u{e9}", false, 1), ("new", false, 3)];
+        assert_eq!(names, want.map(|(n, d, s)| (n.to_string(), d, s)));
+        let noon = chrono::Local.with_ymd_and_hms(2000, 1, 1, 12, 0, 0).unwrap().timestamp();
+        assert_eq!(stat(&p, "Game/ReadMe"), (true, false, 5, Some(noon)));
+        extract(&p, "Game", &dir.join("g")).unwrap();
+        assert_eq!(std::fs::read(dir.join("g/ReadMe")).unwrap(), b"hello");
+        assert_eq!(std::fs::read(dir.join("g/what{3f}.\u{e9}")).unwrap(), b"x");
+        assert!(extract(&p, "new", &dir.join("new")).unwrap_err().contains("-lh9-"));
+        // a damaged file is reported and not left there; a cut off archive shows what it has
+        let at = all.windows(5).position(|w| w == b"hello").unwrap();
+        b[at] ^= 1;
+        b.truncate(all.len() - 20);
+        std::fs::write(&p, &b).unwrap();
+        assert!(list(&p, "Game").unwrap().len() == 2);
+        assert!(extract(&p, "Game/ReadMe", &dir.join("bad")).unwrap_err().contains("CRC"));
+        assert!(!dir.join("bad").exists());
+        assert!(extract(&p, "", &dir.join("cut")).is_err());
+        std::fs::write(&p, b"not an archive at all, just some text").unwrap();
+        assert!(list(&p, "").is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

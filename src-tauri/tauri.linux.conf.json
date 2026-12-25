@@ -7,7 +7,11 @@
           "/usr/share/icons/hicolor/32x32/mimetypes/ftpstar-cbm-disk.png": "icons/disk/32.png",
           "/usr/share/icons/hicolor/64x64/mimetypes/ftpstar-cbm-disk.png": "icons/disk/64.png",
           "/usr/share/icons/hicolor/128x128/mimetypes/ftpstar-cbm-disk.png": "icons/disk/128.png",
-          "/usr/share/icons/hicolor/256x256/mimetypes/ftpstar-cbm-disk.png": "icons/disk/256.png"
+          "/usr/share/icons/hicolor/256x256/mimetypes/ftpstar-cbm-disk.png": "icons/disk/256.png",
+          "/usr/share/icons/hicolor/32x32/mimetypes/ftpstar-amiga-disk.png": "icons/disk/amiga-32.png",
+          "/usr/share/icons/hicolor/64x64/mimetypes/ftpstar-amiga-disk.png": "icons/disk/amiga-64.png",
+          "/usr/share/icons/hicolor/128x128/mimetypes/ftpstar-amiga-disk.png": "icons/disk/amiga-128.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/ftpstar-amiga-disk.png": "icons/disk/amiga-256.png"
         }
       },
       "rpm": {
@@ -16,7 +20,11 @@
           "/usr/share/icons/hicolor/32x32/mimetypes/ftpstar-cbm-disk.png": "icons/disk/32.png",
           "/usr/share/icons/hicolor/64x64/mimetypes/ftpstar-cbm-disk.png": "icons/disk/64.png",
           "/usr/share/icons/hicolor/128x128/mimetypes/ftpstar-cbm-disk.png": "icons/disk/128.png",
-          "/usr/share/icons/hicolor/256x256/mimetypes/ftpstar-cbm-disk.png": "icons/disk/256.png"
+          "/usr/share/icons/hicolor/256x256/mimetypes/ftpstar-cbm-disk.png": "icons/disk/256.png",
+          "/usr/share/icons/hicolor/32x32/mimetypes/ftpstar-amiga-disk.png": "icons/disk/amiga-32.png",
+          "/usr/share/icons/hicolor/64x64/mimetypes/ftpstar-amiga-disk.png": "icons/disk/amiga-64.png",
+          "/usr/share/icons/hicolor/128x128/mimetypes/ftpstar-amiga-disk.png": "icons/disk/amiga-128.png",
+          "/usr/share/icons/hicolor/256x256/mimetypes/ftpstar-amiga-disk.png": "icons/disk/amiga-256.png"
         }
       }
     }

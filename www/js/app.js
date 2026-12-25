@@ -7,7 +7,7 @@ import {
   initUiState, uiGet, uiSet, splitter, debounce, markdown,
 } from './util.js';
 import { aiUsageInit, aiUsageItem } from './aiusage.js';
-import { dirEditor, dirIo, newImageDlg, hostNameBytes, nameCanvas, lineCanvas, headerCells, entryCells, textCells, paddedName, cssRgb } from './petscii.js';
+import { dirEditor, dirIo, newImageDlg, newAdfDlg, newHdfDlg, hostNameBytes, nameCanvas, lineCanvas, headerCells, entryCells, textCells, paddedName, cssRgb } from './petscii.js';
 
 const listen = (ev, cb) => window.__TAURI__.event.listen(ev, cb);
 
@@ -39,6 +39,7 @@ export const PROTOS = {
   smb: { get label() { return t('SMB / Samba (Windows-megosztás)'); }, icon: 'folder', port: 445 },
   nextsd: { label: 'ZX Spectrum Next SD (hdfmonkey)', icon: 'drive', port: 0 },
   cbm: { label: 'Commodore D64 / D71 / D81', icon: 'disk', port: 0 },
+  adf: { label: 'Amiga ADF / HDF', icon: 'disk', port: 0 },
   ultimate: { label: 'Commodore Ultimate (U64, II+, C64U)', icon: 'chip', port: 21 },
   agon: { get label() { return t('Agon Light 2 / Console8 (USB soros port)'); }, icon: 'chip', port: 0 },
   local: { get label() { return t('Helyi mappa (a jobb oldalon is helyi fájlok)'); }, icon: 'drive', port: 0 },
@@ -53,13 +54,21 @@ function openLocalTab() {
   const tab = openTab({ ...blankSite('local'), name: t('Helyi fájlok') }, { connect: false });
   connectTab(tab, null, '');
 }
-/** A Commodore disk image file, opened as its own tab. */
-const isDiskImage = (name) => /\.(d64|d71|d81)$/i.test(name || '');
-/** The local pane shows the contents of a disk image (opened like a folder). */
-const inImage = (tab, side) => !!tab && fsSide(tab, side) && isDiskImage(tab[side].path);
+/** A Commodore disk image: it has a PETSCII directory and no folders. */
+const isCbmImage = (name) => /\.(d64|d71|d81)$/i.test(name || '');
+/** An Amiga floppy (.adf) or hard disk (.hdf, .vhd) image. */
+const isAmigaImage = (name) => /\.(adf|hdf|vhd)$/i.test(name || '');
+/** A disk image file, opened like a folder or as its own tab. */
+const isDiskImage = (name) => isCbmImage(name) || isAmigaImage(name);
+/** The local pane shows the contents of a Commodore disk image (opened like a folder). */
+const inImage = (tab, side) => !!tab && fsSide(tab, side) && isCbmImage(tab[side].path);
+/** The local pane is in an Amiga disk image, or in a folder of it. */
+const inAmiga = (tab, side) => !!tab && fsSide(tab, side) && /\.(adf|hdf|vhd)([\\/]|$)/i.test(tab[side].path || '');
+/** The folder an Amiga disk image is in. */
+const amigaOuter = (p) => { const o = p.replace(/[\\/][^\\/]*\.(adf|hdf|vhd)([\\/].*)?$/i, '') || '/'; return /^[A-Za-z]:$/.test(o) ? o + '\\' : o; };
 /** A compressed archive, opened like a folder in the local panes (read-only). */
-const isArchive = (name) => /\.(zip|jar|7z|tar|tgz|tar\.gz)$/i.test(name || '');
-const inArchive = (tab, side) => !!tab && fsSide(tab, side) && /\.(zip|jar|7z|tar|tgz|tar\.gz)([\\/]|$)/i.test(tab[side].path || '');
+const isArchive = (name) => /\.(zip|jar|7z|tar|tgz|tar\.gz|lha|lzh)$/i.test(name || '');
+const inArchive = (tab, side) => !!tab && fsSide(tab, side) && /\.(zip|jar|7z|tar|tgz|tar\.gz|lha|lzh)([\\/]|$)/i.test(tab[side].path || '');
 /** The pane shows local files: the left one, or the right one of a local tab. */
 const fsSide = (tab, side) => side === 'local' || isLocalTab(tab);
 /** The real path of a pane path (the right pane of a local tab uses "/" paths). */
@@ -291,7 +300,7 @@ async function askPassword(tab) {
   const p = tab.site.protocol;
   // the Ultimate's network password is optional: an empty field means none is set
   if (p === 'smb' && (!tab.site.user.trim() || tab.site.user.trim().toLowerCase() === 'guest')) return ''; // guest access
-  if (p === 'onedrive' || p === 'gdrive' || p === 'nextsd' || p === 'cbm' || p === 'local' || p === 'ultimate' || p === 'agon' || tab.site.password) return '';
+  if (p === 'onedrive' || p === 'gdrive' || p === 'nextsd' || p === 'cbm' || p === 'adf' || p === 'local' || p === 'ultimate' || p === 'agon' || tab.site.password) return '';
   if (p === 'sftp' && !tab.askPass) return ''; // keys are tried first
   const pw = h('input.inp', { type: 'password', spellcheck: 'false' });
   const save = h('input', { type: 'checkbox' });
@@ -322,7 +331,7 @@ function siteProblem(s) {
   if (s.protocol === 'gdrive' && !((s.gdrive_client_id || '').trim() && (s.gdrive_client_secret || '').trim())) return t('Add meg a Google Drive-kapcsolat OAuth kliens azonosítóját és titkát az Oldalkezelőben.');
   if (s.protocol === 'gdrive' && !s.gdrive_refresh_token) return t('Jelentkezz be a Google Drive-ba az Oldalkezelőben.');
   if (s.protocol === 'nextsd' && !(s.sd_image || '').trim()) return t('Nincs megadva az SD kártya képfájlja.');
-  if (s.protocol === 'cbm' && !(s.disk_image || '').trim()) return t('Nincs megadva a lemezkép fájl.');
+  if ((s.protocol === 'cbm' || s.protocol === 'adf') && !(s.disk_image || '').trim()) return t('Nincs megadva a lemezkép fájl.');
   return null;
 }
 
@@ -430,7 +439,8 @@ async function listPane(tab, side, { keepSel = true } = {}) {
     pane.entries = entries;
     if (isLocalTab(tab) && !S.sites.some((x) => x.id === tab.site.id)) rememberTabs(); // its folders are kept
     pane.disk = null;
-    const diskIo = inImage(tab, side) ? dirIo.path(fsPath(side, pane.path)) : side === 'remote' && tab.site.protocol === 'cbm' ? dirIo.session(tab.session) : null;
+    const diskIo = inImage(tab, side) ? dirIo.path(fsPath(side, pane.path)) : side === 'remote' && tab.site.protocol === 'cbm' ? dirIo.session(tab.session)
+      : inAmiga(tab, side) ? { read: () => invoke('adf_info_path', { path: fsPath(side, pane.path) }) } : side === 'remote' && tab.site.protocol === 'adf' ? { read: () => invoke('adf_info', { session: tab.session, path: pane.path }) } : null;
     if (diskIo) diskIo.read().then((d) => { pane.disk = d; if (tab === cur()) { if (pane.c64) renderRows(tab, side); else renderFoot(tab, side); } }).catch(() => {});
     if (keepSel) { const names = new Set(entries.map((e) => e.name)); pane.sel = new Set([...pane.sel].filter((n) => names.has(n))); }
     else pane.sel.clear();
@@ -641,7 +651,7 @@ function siteSubtitle(s) {
   if (s.protocol === 'onedrive') return s.onedrive_account || t('nincs bejelentkezve');
   if (s.protocol === 'gdrive') return s.gdrive_account || t('nincs bejelentkezve');
   if (s.protocol === 'nextsd') return s.sd_image || '?';
-  if (s.protocol === 'cbm') return s.disk_image || '?';
+  if (s.protocol === 'cbm' || s.protocol === 'adf') return s.disk_image || '?';
   if (s.protocol === 'local') return s.remote_dir || t('Helyi gép');
   if (s.protocol === 'agon') return `${s.agon_port || t('automatikus port')} · ${s.remote_dir || '/'}`;
   return `${s.user ? s.user + '@' : ''}${s.host}${s.port ? ':' + s.port : ''}`;
@@ -941,15 +951,16 @@ function renderFoot(tab, side) {
     tab.compare && side === 'remote' ? h('span.legend', h('i.cmp-only'), t('csak itt'), h('i.cmp-newer'), t('újabb'), h('i.cmp-diff'), t('eltér')) : null);
 }
 
-/** "D64 · 600 / 664 blokk szabad" with a bar, and the directory entries, for a disk image's footer. */
+/** "D64 · 600 / 664 blokk szabad" with a bar, and the directory entries (Amiga: name and file system), for a disk image's footer. */
 function diskFree(d) {
+  if (d.kind === 'hdf' && !d.total) return h('span.disk-free', h('b', 'HDF'), h('span.disk-ent', d.fs === 'RDB' ? t('Partíciók: {0}', d.name) : `${d.name} · ${d.fs}`)); // the list of partitions
   const total = d.total || d.free;
   const used = total ? Math.max(0, Math.min(1, (total - d.free) / total)) : 0;
-  return h('span.disk-free', { title: t('{0} szabad blokk ({1}), {2} foglalt', d.free, fmtSize(d.free * 254), total - d.free) },
+  return h('span.disk-free', { title: t('{0} szabad blokk ({1}), {2} foglalt', d.free, fmtSize(d.free * (d.block || 254)), total - d.free) },
     h('b', d.kind.toUpperCase()),
     h('span.disk-bar', h('i', { style: { width: Math.round(used * 100) + '%' }, class: used > 0.9 ? 'full' : '' })),
     t('{0} / {1} blokk szabad', d.free, total),
-    h('span.disk-ent', t('{0} / {1} bejegyzés', d.entries.length, d.max)));
+    h('span.disk-ent', d.entries ? t('{0} / {1} bejegyzés', d.entries.length, d.max) : `${d.name} · ${d.fs}${d.read_only ? ' · ' + t('csak olvasható') : ''}`));
 }
 
 // ───────────────────────── pane interaction ─────────────────────────
@@ -996,13 +1007,14 @@ function paintSelection(tab, side) {
 
 /** Opens a local disk image in a tab: its saved site, an open tab, or a new unsaved one. */
 async function openImageTab(path, { edit = false } = {}) {
-  const same = (s) => s.protocol === 'cbm' && normPath(s.disk_image || '') === normPath(path);
+  const protocol = isAmigaImage(path) ? 'adf' : 'cbm';
+  const same = (s) => s.protocol === protocol && normPath(s.disk_image || '') === normPath(path);
   let tab = S.tabs.find((tb) => same(tb.site));
   if (tab) activate(S.tabs.indexOf(tab));
   else {
     let site = S.sites.find(same);
     if (!site) {
-      site = blankSite('cbm');
+      site = blankSite(protocol);
       site.name = baseName(path);
       site.disk_image = path;
       site.local_dir = localParent(path) || '';
@@ -1010,7 +1022,7 @@ async function openImageTab(path, { edit = false } = {}) {
     tab = openTab(site, { connect: false });
   }
   if (!tab.session) await connectTab(tab);
-  if (edit && tab.session) editDir(tab);
+  if (edit && tab.session && protocol === 'cbm') editDir(tab);
 }
 
 // ───────────────────────── uploads from GitStar ─────────────────────────
@@ -1214,8 +1226,8 @@ function openEntry(tab, side, name) {
   if (e.dir) return navigate(tab, side, e.drive ? e.name : sideJoin(side, pane.path, e.name));
   // a file: open it in its default app (a remote one through a temporary
   // copy that is uploaded again when saved); F5 / dragging transfers
-  if (fsSide(tab, side) && isArchive(name) && !inArchive(tab, side)) return navigate(tab, side, sideJoin(side, pane.path, name));
-  if (fsSide(tab, side) && isDiskImage(name) && !inImage(tab, side)) return navigate(tab, side, sideJoin(side, pane.path, name));
+  if (fsSide(tab, side) && isArchive(name) && !inArchive(tab, side) && !inAmiga(tab, side)) return navigate(tab, side, sideJoin(side, pane.path, name));
+  if (fsSide(tab, side) && isDiskImage(name) && !inImage(tab, side) && !inAmiga(tab, side)) return navigate(tab, side, sideJoin(side, pane.path, name));
   if (side === 'local') invoke('open_path', { path: sideJoin(side, pane.path, name) }).catch((er) => toast(String(er), 'err'));
   else if (isLocalTab(tab)) invoke('open_path', { path: nativeOf(sideJoin(side, pane.path, name)) }).catch((er) => toast(String(er), 'err'));
   else if (tab.session && isUltimate(tab) && ultRunOp(name)) ultRun(tab, { file: sideJoin(side, pane.path, name) }, name);
@@ -1335,14 +1347,15 @@ function paneMenu(e, tab, side) {
       if (r) agonRun(tab, full, r.args);
     } } : null,
     remote && one && !one.dir ? { label: t('Szerkesztés (automatikus visszatöltés)'), icon: 'edit', action: () => editRemote(tab) } : null,
-    fsSide(tab, side) && one && isDiskImage(one.name) && !inImage(tab, side) ? { label: t('Lemezkép megnyitása'), icon: 'disk', action: () => navigate(tab, side, full) } : null,
-    fsSide(tab, side) && one && isDiskImage(one.name) && !inImage(tab, side) ? { label: t('Könyvtár szerkesztése (PETSCII)…'), icon: 'edit', action: () => editImageFile(tab, fsPath(side, full)) } : null,
-    fsSide(tab, side) && one && isDiskImage(one.name) && !inImage(tab, side) ? { label: t('Megnyitás külön fülön'), icon: 'disk', action: () => openImageTab(fsPath(side, full)) } : null,
+    fsSide(tab, side) && one && !one.dir && isDiskImage(one.name) && !inImage(tab, side) && !inAmiga(tab, side) ? { label: t('Lemezkép megnyitása'), icon: 'disk', action: () => navigate(tab, side, full) } : null,
+    fsSide(tab, side) && one && !one.dir && isCbmImage(one.name) && !inImage(tab, side) && !inAmiga(tab, side) ? { label: t('Könyvtár szerkesztése (PETSCII)…'), icon: 'edit', action: () => editImageFile(tab, fsPath(side, full)) } : null,
+    fsSide(tab, side) && one && !one.dir && isDiskImage(one.name) && !inImage(tab, side) && !inAmiga(tab, side) ? { label: t('Megnyitás külön fülön'), icon: 'disk', action: () => openImageTab(fsPath(side, full)) } : null,
     inImage(tab, side) ? { label: t('Könyvtár szerkesztése (PETSCII)…'), icon: 'edit', action: () => editDir(tab, side) } : null,
     inImage(tab, side) ? { label: t('Kilépés a lemezképből'), icon: 'up', action: () => goUp(tab, side) } : null,
-    fsSide(tab, side) && one && isArchive(one.name) && !inArchive(tab, side) ? { label: t('Tömörített fájl megnyitása'), icon: 'folder', action: () => navigate(tab, side, full) } : null,
-    fsSide(tab, side) && one && isArchive(one.name) && !inArchive(tab, side) ? { label: t('Kicsomagolás mappába: „{0}”', archiveStem(one.name)), icon: 'download', action: () => extractArchive(tab, side, full, false) } : null,
-    fsSide(tab, side) && one && isArchive(one.name) && !inArchive(tab, side) ? { label: t('Kicsomagolás ide'), icon: 'download', action: () => extractArchive(tab, side, full, true) } : null,
+    inAmiga(tab, side) ? { label: t('Kilépés a lemezképből'), icon: 'up', action: () => navigate(tab, side, amigaOuter(pane.path)) } : null,
+    fsSide(tab, side) && one && isArchive(one.name) && !inArchive(tab, side) && !inAmiga(tab, side) ? { label: t('Tömörített fájl megnyitása'), icon: 'folder', action: () => navigate(tab, side, full) } : null,
+    fsSide(tab, side) && one && isArchive(one.name) && !inArchive(tab, side) && !inAmiga(tab, side) ? { label: t('Kicsomagolás mappába: „{0}”', archiveStem(one.name)), icon: 'download', action: () => extractArchive(tab, side, full, false) } : null,
+    fsSide(tab, side) && one && isArchive(one.name) && !inArchive(tab, side) && !inAmiga(tab, side) ? { label: t('Kicsomagolás ide'), icon: 'download', action: () => extractArchive(tab, side, full, true) } : null,
     inArchive(tab, side) ? { label: t('Kilépés a tömörített fájlból'), icon: 'up', action: () => navigate(tab, side, archiveOuter(tab[side].path)) } : null,
     remote && tab.site.protocol === 'cbm' ? { label: t('Könyvtár szerkesztése (PETSCII)…'), icon: 'disk', disabled: !on, action: () => editDir(tab) } : null,
     ...ultimateItems(tab, side, one, full),
@@ -1356,7 +1369,10 @@ function paneMenu(e, tab, side) {
     { label: t('Beillesztés'), icon: 'paste', key: 'Ctrl+V', disabled: remote ? !on : !pane.path, action: () => pasteTo(tab, side) },
     '-',
     { label: t('Új mappa…'), icon: 'folderPlus', key: 'F7', disabled: inImage(tab, side) || inArchive(tab, side) || (remote && (!on || tab.site.protocol === 'cbm')), action: () => mkdirDlg(tab, side) },
-    !remote && pane.path && !inImage(tab, side) ? { label: t('Új Commodore lemezkép…'), icon: 'disk', action: async () => { const f = await newImageDlg(pane.path, localJoin); if (f) { await listPane(tab, 'local'); pane.sel = new Set([baseName(f)]); pane.cursor = baseName(f); renderRows(tab, 'local'); } } } : null,
+    ...(!remote && pane.path && !inImage(tab, side) && !inAmiga(tab, side) ? [[t('Új Commodore lemezkép…'), newImageDlg], [t('Új Amiga lemezkép (ADF)…'), newAdfDlg], [t('Új Amiga merevlemez-kép (HDF)…'), newHdfDlg]] : []).map(([label, dlg]) => ({ label, icon: 'disk', action: async () => {
+      const f = await dlg(pane.path, localJoin);
+      if (f) { await listPane(tab, 'local'); pane.sel = new Set([baseName(f)]); pane.cursor = baseName(f); renderRows(tab, 'local'); }
+    } })),
     one ? { label: t('Átnevezés…'), icon: 'rename', key: 'F2', action: () => renameDlg(tab, side) } : null,
     sel.length ? { label: t('Törlés ({0})', sel.length), icon: 'trash', key: 'Del', danger: true, action: () => deleteSel(tab, side) } : null,
     '-',
@@ -1443,7 +1459,7 @@ function ultimateItems(tab, side, one, full) {
   if (!isUltimate(tab) || !tab.session) return [];
   const remote = side === 'remote';
   // on the left only plain local files: they are sent in the request, not uploaded
-  const file = one && !one.dir && (remote || (!inImage(tab, side) && !inArchive(tab, side))) ? one : null;
+  const file = one && !one.dir && (remote || (!inImage(tab, side) && !inAmiga(tab, side) && !inArchive(tab, side))) ? one : null;
   const src = file ? (remote ? { file: full } : { local: fsPath(side, full) }) : null;
   const via = remote ? '' : t(' (közvetlenül)');
   const items = [];
@@ -2646,9 +2662,9 @@ function updateJobRow(j) {
 // ───────────────────────── edit a remote file ─────────────────────────
 
 /** The name of an archive without its extension: the folder it is unpacked into. */
-const archiveStem = (name) => name.replace(/\.(zip|jar|7z|tar|tgz|tar\.gz)$/i, '') || 'archive';
+const archiveStem = (name) => name.replace(/\.(zip|jar|7z|tar|tgz|tar\.gz|lha|lzh)$/i, '') || 'archive';
 /** The folder that holds the archive a path is in. */
-const archiveOuter = (p) => { const o = p.replace(/[\\/][^\\/]*\.(zip|jar|7z|tar|tgz|tar\.gz)([\\/].*)?$/i, '') || '/'; return /^[A-Za-z]:$/.test(o) ? o + '\\' : o; };
+const archiveOuter = (p) => { const o = p.replace(/[\\/][^\\/]*\.(zip|jar|7z|tar|tgz|tar\.gz|lha|lzh)([\\/].*)?$/i, '') || '/'; return /^[A-Za-z]:$/.test(o) ? o + '\\' : o; };
 
 /** Unpacks an archive of a local pane: into a folder named after it, or into the current folder. */
 async function extractArchive(tab, side, full, here) {
@@ -2915,28 +2931,30 @@ async function siteManager(selectId = null, mode = null) {
         field(t('Hálózati jelszó'), inp(s, 'password', { type: 'password', placeholder: t('üres = nincs beállítva') }), null, '.full'),
       ), h('div.note', icon('info'), t('A fájlok az Ultimate FTP szerverén mennek (Network services → FTP File Service: Enabled), a futtatás, a lemezkép csatolása és a reset a REST API-n (Web Remote Control Service: Enabled, firmware 3.11 vagy újabb). A jobb oldali panel helyi menüjében: PRG futtatása, CRT indítása, SID/MOD lejátszása, D64/D71/D81 csatolása; a bal oldaliban ugyanez egy helyi fájllal, feltöltés nélkül.')));
     }
-    if (p === 'cbm') {
-      const setImage = (f) => { s.disk_image = f; if (!s.name || s.name === t('Új oldal')) s.name = 'C64 – ' + baseName(f); drawForm(); drawList(); };
+    if (p === 'cbm' || p === 'adf') {
+      const amiga = p === 'adf';
+      const title = amiga ? t('Amiga lemezkép') : t('Commodore lemezkép');
+      const setImage = (f) => { s.disk_image = f; if (!s.name || s.name === t('Új oldal')) s.name = (amiga ? 'Amiga – ' : 'C64 – ') + baseName(f); drawForm(); drawList(); };
       const browseImage = async () => {
         try {
-          const f = await invoke('plugin:dialog|open', { options: { multiple: false, title: t('Commodore lemezkép'), filters: [{ name: t('Commodore lemezkép'), extensions: ['d64', 'd71', 'd81'] }, { name: t('Minden fájl'), extensions: ['*'] }] } });
+          const f = await invoke('plugin:dialog|open', { options: { multiple: false, title, filters: [{ name: title, extensions: amiga ? ['adf', 'hdf', 'vhd'] : ['d64', 'd71', 'd81'] }, { name: t('Minden fájl'), extensions: ['*'] }] } });
           if (f) setImage(Array.isArray(f) ? f[0] : f);
         } catch (e) { toast(e, 'err'); }
       };
-      const newImage = async () => {
+      const newImage = (dlg) => async () => {
         try {
           const dir = await invoke('plugin:dialog|open', { options: { directory: true, multiple: false, title: t('Hová kerüljön az új lemezkép?') } });
           if (!dir) return;
-          const f = await newImageDlg(Array.isArray(dir) ? dir[0] : dir, localJoin);
+          const f = await dlg(Array.isArray(dir) ? dir[0] : dir, localJoin);
           if (f) setImage(f);
         } catch (e) { toast(e, 'err'); }
       };
       rows.push(h('div.sm-grid',
-        field(t('Lemezkép fájl'), h('div.row', inp(s, 'disk_image', { placeholder: isWin() ? 'C:\\C64\\games.d64' : '~/C64/games.d64' }),
+        field(t('Lemezkép fájl'), h('div.row', inp(s, 'disk_image', { placeholder: amiga ? (isWin() ? 'C:\\Amiga\\work.adf' : '~/Amiga/work.adf') : isWin() ? 'C:\\C64\\games.d64' : '~/C64/games.d64' }),
           h('button.btn', { type: 'button', on: { click: browseImage } }, t('Tallózás…')),
-          h('button.btn', { type: 'button', on: { click: newImage } }, t('Új…'))),
-          t('.d64 (1541), .d71 (1571) vagy .d81 (1581) lemezkép, pl. a VICE-ban használt.'), '.full'),
-      ), h('div.note', icon('info'), t('Íráskor vedd ki a lemezt az emulátorból (VICE: Detach), különben az felülírhatja a változást. A lemezképeken nincsenek mappák; a fájltípus a kiterjesztés (.prg, .seq, .usr, .del). A könyvtár a jobb oldali panel helyi menüjéből szerkeszthető PETSCII-szerkesztővel.')));
+          ...(amiga ? [[t('Új ADF…'), newAdfDlg], [t('Új HDF…'), newHdfDlg]] : [[t('Új…'), newImageDlg]]).map(([label, dlg]) => h('button.btn', { type: 'button', on: { click: newImage(dlg) } }, label))),
+          amiga ? t('.adf lemezkép (880 KB DD vagy 1,76 MB HD) vagy .hdf / .vhd merevlemez-kép, pl. a WinUAE-ben vagy FS-UAE-ben használt.') : t('.d64 (1541), .d71 (1571) vagy .d81 (1581) lemezkép, pl. a VICE-ban használt.'), '.full'),
+      ), h('div.note', icon('info'), amiga ? t('Íráskor vedd ki a lemezt az emulátorból, különben az felülírhatja a változást. AmigaDOS lemezek (OFS, FFS) nyithatók meg, a mappáikkal együtt; a saját betöltős játékok és demók lemezei nem. Egy név legfeljebb 30 karakter. A merevlemez-képek partíciói mappaként látszanak (DH0, DH1…); a PFS3 és SFS partíciók csak olvashatók.') : t('Íráskor vedd ki a lemezt az emulátorból (VICE: Detach), különben az felülírhatja a változást. A lemezképeken nincsenek mappák; a fájltípus a kiterjesztés (.prg, .seq, .usr, .del). A könyvtár a jobb oldali panel helyi menüjéből szerkeszthető PETSCII-szerkesztővel.')));
     }
     if (p === 'agon') {
       if (s.agon_receiver == null) s.agon_receiver = 'recv';
@@ -2987,7 +3005,7 @@ async function siteManager(selectId = null, mode = null) {
     rows.push(h('div.sm-grid',
       p === 'local' ? field(t('Jobb oldali kezdőmappa'), h('div.row', inp(s, 'remote_dir', { placeholder: t('üres = a saját mappa') }), h('button.btn', { type: 'button', on: { click: browseRight } }, t('Tallózás…'))))
       : p === 'agon' ? field(t('Célmappa az Agonon'), inp(s, 'remote_dir', { placeholder: t('üres = a gyökér (/)') }), t('A jobb oldali panel kezdőmappája; konzol mód nélkül a fogadónak is itt kell futnia. Üresen a gyökér (/).'))
-      : field(t('Távoli kezdőmappa'), inp(s, 'remote_dir', { placeholder: p === 's3' || p === 'onedrive' || p === 'gdrive' || p === 'nextsd' || p === 'cbm' ? '/' : p === 'smb' ? t('üres = a megosztások listája') : t('üres = a bejelentkezési mappa') })),
+      : field(t('Távoli kezdőmappa'), inp(s, 'remote_dir', { placeholder: p === 's3' || p === 'onedrive' || p === 'gdrive' || p === 'nextsd' || p === 'cbm' || p === 'adf' ? '/' : p === 'smb' ? t('üres = a megosztások listája') : t('üres = a bejelentkezési mappa') })),
       field(t('Helyi kezdőmappa'), h('div.row', inp(s, 'local_dir', { placeholder: t('üres = az utoljára használt') }), h('button.btn', { type: 'button', on: { click: browseLocal } }, t('Tallózás…')))),
       field(t('Fül színe'), colors, null, '.full'),
       field(t('Megjegyzés'), h('textarea.inp', { rows: 2, value: s.notes, on: { input: (e) => { s.notes = e.target.value; } } }), null, '.full'),
@@ -3524,7 +3542,7 @@ async function init() {
     const site = S.sites.find((s) => s.id === id);
     if (!site) continue;
     // connect right away only when no password has to be asked
-    const silent = site.password || ['onedrive', 'gdrive', 'sftp', 'nextsd', 'cbm', 'local', 'ultimate', 'agon'].includes(site.protocol) || (site.protocol === 'smb' && !site.user.trim());
+    const silent = site.password || ['onedrive', 'gdrive', 'sftp', 'nextsd', 'cbm', 'adf', 'local', 'ultimate', 'agon'].includes(site.protocol) || (site.protocol === 'smb' && !site.user.trim());
     openTab(site, { connect: !!silent });
   }
   if (S.tabs.length) S.active = 0;

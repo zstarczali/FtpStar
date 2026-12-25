@@ -1,6 +1,6 @@
 [package]
 name = "ftpstar"
-version = "0.9.7"
+version = "0.9.8"
 description = "FtpStar - FTP, SFTP, SMB, S3, OneDrive and Google Drive client"
 edition = "2021"
 license = "MIT"
@@ -36,6 +36,8 @@ urlencoding = "2"
 arboard = "3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 tar = "0.4"
+# .lha / .lzh archives
+delharc = "0.8"
 flate2 = "1"
 sevenz-rust2 = { version = "0.27", default-features = false, features = ["bzip2", "ppmd", "deflate", "util", "compress"] }
 smb = { version = "0.13", default-features = false, features = ["async", "sign", "encrypt", "compress", "std-fs-impls"] }
@@ -44,6 +46,11 @@ getrandom = "0.3"
 mdns-sd = { version = "0.22", default-features = false }
 # Agon Light 2 / Console8 over USB serial (no libudev: Linux lists the ports through sysfs)
 serialport = { version = "4.10", default-features = false }
+# Amiga hard disk images (.hdf): partition table and FFS (read / write), PFS3 and SFS (read only)
+amiga-rdb = "0.5"
+amiga-ffs = "0.5"
+fs-amiga = { version = "0.2", default-features = false, features = ["pfs3", "sfs"] }
+disk-core = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "ico"] }
 
 [profile.release]

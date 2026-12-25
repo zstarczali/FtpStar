@@ -117,8 +117,8 @@ pub async fn local_list(path: String, show_hidden: bool) -> Result<Vec<Entry>, S
         if let Some((arch, inner)) = crate::archive::split(&path) {
             return crate::archive::list(&arch, &inner);
         }
-        if let Some(img) = crate::cbm::image_root(&path) {
-            return crate::cbm::local_read(&img, |i| i.list());
+        if let Some(p) = crate::diskimg::split(&path) {
+            return p.list();
         }
         let mut out = vec![];
         for e in std::fs::read_dir(&path).map_err(|e| format!("{path}: {e}"))? {
@@ -151,8 +151,8 @@ pub fn local_mkdir(path: String) -> Result<(), String> {
     if crate::archive::inside(&path) {
         return Err(crate::archive::read_only());
     }
-    if crate::cbm::split_local(&path).is_some() {
-        return Err(crate::cbm::no_folders());
+    if let Some(p) = crate::diskimg::split(&path) {
+        return p.mkdir();
     }
     std::fs::create_dir_all(&path).map_err(|e| format!("{path}: {e}"))
 }
@@ -163,8 +163,8 @@ pub async fn local_remove(path: String) -> Result<(), String> {
         if crate::archive::split(&path).is_some_and(|(_, i)| !i.is_empty()) {
             return Err(crate::archive::read_only());
         }
-        if let Some((img, name)) = crate::cbm::in_image(&path) {
-            return crate::cbm::local_change(&img, |i| i.remove(&name));
+        if let Some(p) = crate::diskimg::inside(&path) {
+            return p.remove();
         }
         let md = std::fs::symlink_metadata(&path).map_err(|e| format!("{path}: {e}"))?;
         if md.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) }.map_err(|e| format!("{path}: {e}"))
@@ -178,8 +178,13 @@ pub fn local_rename(from: String, to: String) -> Result<(), String> {
     if crate::archive::split(&from).is_some_and(|(_, i)| !i.is_empty()) || crate::archive::inside(&to) {
         return Err(crate::archive::read_only());
     }
-    match (crate::cbm::in_image(&from), crate::cbm::in_image(&to)) {
-        (Some((a, f)), Some((b, t))) if a == b => return crate::cbm::local_change(&a, |i| i.rename(&f, &t)),
+    match (crate::diskimg::inside(&from), crate::diskimg::inside(&to)) {
+        (Some(a), Some(b)) if a.img == b.img => {
+            if a.rename(&b)? {
+                return Ok(());
+            }
+            return local_move_blocking(&from, &to);
+        }
         (None, None) => {}
         _ => return local_move_blocking(&from, &to),
     }
@@ -200,9 +205,9 @@ pub fn local_stat(path: String) -> Stat {
         let (exists, dir, size, mtime) = crate::archive::stat(&arch, &inner);
         return Stat { exists, dir, size, mtime };
     }
-    if let Some((img, name)) = crate::cbm::in_image(&path) {
-        return match crate::cbm::local_size(&img, &name) {
-            Some(size) => Stat { exists: true, dir: false, size, mtime: None },
+    if let Some(p) = crate::diskimg::inside(&path) {
+        return match p.stat() {
+            Some((dir, size, mtime)) => Stat { exists: true, dir, size, mtime },
             None => Stat { exists: false, dir: false, size: 0, mtime: None },
         };
     }
@@ -219,9 +224,8 @@ pub async fn local_walk(path: String) -> Result<Vec<WalkItem>, String> {
         if let Some((arch, inner)) = crate::archive::split(&path) {
             return crate::archive::walk(&arch, &inner);
         }
-        if let Some(img) = crate::cbm::image_root(&path) {
-            let list = crate::cbm::local_read(&img, |i| i.list())?;
-            return Ok(list.into_iter().map(|e| WalkItem { rel: e.name, dir: false, size: e.size, mtime: None }).collect());
+        if let Some(p) = crate::diskimg::split(&path) {
+            return p.walk();
         }
         let root = std::path::PathBuf::from(&path);
         let mut out = vec![];
@@ -272,7 +276,7 @@ pub fn open_path(path: String) -> Result<(), String> {
     let path = if crate::archive::split(&path).is_some_and(|(_, i)| !i.is_empty()) {
         crate::archive::extract_temp(&path)?
     } else {
-        match crate::cbm::in_image(&path) {
+        match crate::diskimg::inside(&path) {
             Some(_) => extract_temp(&path)?,
             None => path,
         }
@@ -289,8 +293,8 @@ pub fn open_path(path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn reveal_path(path: String) -> Result<(), String> {
     // in a disk image: the image file is shown
-    let path = match crate::cbm::split_local(&path) {
-        Some((img, _)) => img.display().to_string(),
+    let path = match crate::diskimg::split(&path) {
+        Some(p) => p.img.display().to_string(),
         None => path,
     };
     #[cfg(windows)]
@@ -374,6 +378,10 @@ pub async fn connect(app: AppHandle, state: State<'_, AppState>, site: Site, pas
         "cbm" => {
             let (c, home) = crate::cbm::Cbm::open(&site.disk_image).await?;
             (Conn::Cbm(c), home)
+        }
+        "adf" => {
+            let (c, home) = crate::diskimg::Amiga::open(&site.disk_image).await?;
+            (Conn::Amiga(c), home)
         }
         "agon" => {
             let (c, home) = crate::agon::Agon::open(&site, Some(app.clone()), id.clone()).await?;
@@ -487,6 +495,37 @@ pub fn cbm_create(path: String, kind: String, name: Vec<u8>, id: Vec<u8>) -> Res
     crate::cbm::create(&path, &kind, &name, &id)
 }
 
+/// Name, file system and free blocks of an Amiga disk image tab (`path`: in which partition).
+#[tauri::command]
+pub async fn adf_info(state: State<'_, AppState>, session: String, path: String) -> Result<crate::adf::Info, String> {
+    match &*state.conn(&session)? {
+        Conn::Amiga(c) => c.info(&path).await,
+        _ => Err("not an Amiga disk image".into()),
+    }
+}
+
+/// The same for a local image; `path` may also be a folder in it.
+#[tauri::command]
+pub async fn adf_info_path(path: String) -> Result<crate::adf::Info, String> {
+    tokio::task::spawn_blocking(move || {
+        crate::diskimg::split(&path).ok_or("not a disk image")?.info()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A new, empty Amiga disk image: OFS or FFS, 880 KB or (`hd`) 1.76 MB.
+#[tauri::command]
+pub fn adf_create(path: String, name: String, ffs: bool, hd: bool) -> Result<(), String> {
+    crate::adf::create(&path, &name, ffs, hd)
+}
+
+/// A new, empty Amiga hard disk image of `mb` megabytes with one FFS partition.
+#[tauri::command]
+pub async fn hdf_create(path: String, name: String, mb: u32) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || crate::hdf::create(&path, &name, mb)).await.map_err(|e| e.to_string())?
+}
+
 /// One file transfer; progress arrives as `xfer` events with this `id`.
 /// `direction`: "down" (remote → local) or "up".
 #[tauri::command]
@@ -524,23 +563,23 @@ pub async fn transfer(
         state.cancels.lock().unwrap().remove(&id);
         return r.map(|_| p.done());
     }
-    if direction == "down" && crate::cbm::split_local(&local).is_none() {
+    if direction == "down" && crate::diskimg::split(&local).is_none() {
         if let Some(dir) = std::path::Path::new(&local).parent() {
             let _ = std::fs::create_dir_all(dir);
         }
     }
-    let r = match crate::cbm::in_image(&local) {
+    let r = match crate::diskimg::inside(&local) {
         None => if direction == "down" { conn.download(&remote, &local, p.clone()).await } else { conn.upload(&local, &remote, p.clone()).await },
-        Some((img, name)) => {
-            let tmp = std::path::PathBuf::from(temp_dir()?).join(&name).display().to_string();
+        Some(place) => {
+            let tmp = std::path::PathBuf::from(temp_dir()?).join(place.name()).display().to_string();
             let r = if direction == "down" {
                 match conn.download(&remote, &tmp, p.clone()).await {
-                    Ok(()) => std::fs::read(&tmp).map_err(|e| e.to_string()).and_then(|b| crate::cbm::local_change(&img, |i| i.write_file(&name, &b))),
+                    Ok(()) => std::fs::read(&tmp).map_err(|e| e.to_string()).and_then(|b| place.write(&b, file_mtime(&tmp))),
                     Err(e) => Err(e),
                 }
             } else {
-                match crate::cbm::local_read(&img, |i| i.read_file(&name)).and_then(|b| std::fs::write(&tmp, b).map_err(|e| e.to_string())) {
-                    Ok(()) => conn.upload(&tmp, &remote, p.clone()).await,
+                match extract_place(&place, std::path::Path::new(&tmp)) {
+                    Ok(_) => conn.upload(&tmp, &remote, p.clone()).await,
                     Err(e) => Err(e),
                 }
             };
@@ -657,8 +696,8 @@ fn read_local(path: &str) -> Result<Vec<u8>, String> {
         }
         return r;
     }
-    if let Some((img, name)) = crate::cbm::in_image(path) {
-        return crate::cbm::local_read(&img, |i| i.read_file(&name));
+    if let Some(p) = crate::diskimg::inside(path) {
+        return p.read().map(|(b, _)| b);
     }
     std::fs::read(path).map_err(|e| format!("{path}: {e}"))
 }
@@ -788,7 +827,7 @@ pub async fn clipboard_files() -> Result<Vec<String>, String> {
 pub async fn clipboard_set_files(paths: Vec<String>) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
         // files in a disk image go to the clipboard as temporary copies
-        let paths = paths.into_iter().map(|p| if crate::cbm::in_image(&p).is_some() { extract_temp(&p) } else { Ok(p) }).collect::<Result<Vec<_>, _>>()?;
+        let paths = paths.into_iter().map(|p| if crate::diskimg::inside(&p).is_some() { extract_temp(&p) } else { Ok(p) }).collect::<Result<Vec<_>, _>>()?;
         let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
         cb.set().file_list(&paths).map_err(|e| e.to_string())
     })
@@ -796,50 +835,76 @@ pub async fn clipboard_set_files(paths: Vec<String>) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-/// A file of a disk image copied to a fresh temporary folder, under its own name.
+/// A file or folder of a disk image copied to a fresh temporary folder, under its own name.
 fn extract_temp(path: &str) -> Result<String, String> {
-    let (img, name) = crate::cbm::in_image(path).ok_or("not in a disk image")?;
-    let bytes = crate::cbm::local_read(&img, |i| i.read_file(&name))?;
-    let dir = std::path::PathBuf::from(temp_dir()?);
-    let out = dir.join(&name);
-    std::fs::write(&out, bytes).map_err(|e| format!("{}: {e}", out.display()))?;
+    let p = crate::diskimg::inside(path).ok_or("not in a disk image")?;
+    let out = std::path::PathBuf::from(temp_dir()?).join(p.name());
+    copy_image(path, &out.display().to_string())?;
     Ok(out.display().to_string())
 }
 
-/// Copies between a disk image and the file system (or two images): files only.
-fn copy_image_file(from: &str, to: &str) -> Result<(), String> {
-    let bytes = match crate::cbm::in_image(from) {
-        Some((img, name)) => crate::cbm::local_read(&img, |i| i.read_file(&name))?,
-        None => {
-            if std::path::Path::new(from).is_dir() {
-                return Err(crate::cbm::no_folders());
-            }
-            std::fs::read(from).map_err(|e| format!("{from}: {e}"))?
-        }
+/// Writes a file of a disk image to the file system, with its date.
+pub(crate) fn extract_place(p: &crate::diskimg::Place, out: &std::path::Path) -> Result<u64, String> {
+    let (bytes, mtime) = p.read()?;
+    std::fs::write(out, &bytes).map_err(|e| format!("{}: {e}", out.display()))?;
+    crate::archive::set_mtime(out, mtime);
+    Ok(bytes.len() as u64)
+}
+
+fn file_mtime(path: &str) -> Option<i64> {
+    std::fs::metadata(path).ok().and_then(|m| mtime(&m))
+}
+
+/// Copies a file or folder between a disk image and the file system (or two images).
+fn copy_image(from: &str, to: &str) -> Result<(), String> {
+    let (src, dst) = (crate::diskimg::inside(from), crate::diskimg::inside(to));
+    let dir = match &src {
+        Some(p) => p.stat().is_some_and(|s| s.0),
+        None => std::path::Path::new(from).is_dir(),
     };
-    match crate::cbm::in_image(to) {
-        Some((img, name)) => crate::cbm::local_change(&img, |i| i.write_file(&name, &bytes)),
-        None => std::fs::write(to, bytes).map_err(|e| format!("{to}: {e}")),
+    if !dir {
+        return match (&src, &dst) {
+            (Some(s), Some(d)) => s.read().and_then(|(b, t)| d.write(&b, t)),
+            (Some(s), None) => extract_place(s, std::path::Path::new(to)).map(|_| ()),
+            (None, Some(d)) => std::fs::read(from).map_err(|e| format!("{from}: {e}")).and_then(|b| d.write(&b, file_mtime(from))),
+            (None, None) => std::fs::copy(from, to).map(|_| ()).map_err(|e| format!("{from}: {e}")),
+        };
     }
+    if let (Some(s), Some(d)) = (&src, &dst) {
+        if s.img == d.img && format!("{}/", d.inner.to_lowercase()).starts_with(&format!("{}/", s.inner.to_lowercase())) {
+            return Err(crate::settings::tr("Egy mappa nem másolható önmagába", "A folder cannot be copied into itself"));
+        }
+    }
+    let names: Vec<String> = match &src {
+        Some(p) => p.list()?.into_iter().map(|e| e.name).collect(),
+        None => std::fs::read_dir(from).map_err(|e| format!("{from}: {e}"))?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect(),
+    };
+    match &dst {
+        Some(d) => d.mkdir()?,
+        None => std::fs::create_dir_all(to).map_err(|e| format!("{to}: {e}"))?,
+    }
+    let at = |dir: &str, n: &str| std::path::Path::new(dir).join(n).display().to_string();
+    names.iter().try_for_each(|n| copy_image(&at(from, n), &at(to, n)))
 }
 
 fn remove_local(path: &str) -> Result<(), String> {
-    if let Some((img, name)) = crate::cbm::in_image(path) {
-        return crate::cbm::local_change(&img, |i| i.remove(&name));
+    if let Some(p) = crate::diskimg::inside(path) {
+        return p.remove();
     }
     let p = std::path::Path::new(path);
     if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }.map_err(|e| format!("{path}: {e}"))
 }
 
 fn local_move_blocking(from: &str, to: &str) -> Result<(), String> {
-    copy_image_file(from, to)?;
+    copy_image(from, to)?;
     remove_local(from)
 }
 
 /// Copies a local file or folder (with everything in it) to `to`.
 pub fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
-    if crate::cbm::in_image(&from.display().to_string()).is_some() || crate::cbm::in_image(&to.display().to_string()).is_some() {
-        return copy_image_file(&from.display().to_string(), &to.display().to_string());
+    let (a, b) = (from.display().to_string(), to.display().to_string());
+    if crate::diskimg::inside(&a).is_some() || crate::diskimg::inside(&b).is_some() {
+        return copy_image(&a, &b);
     }
     let md = std::fs::metadata(from).map_err(|e| format!("{}: {e}", from.display()))?;
     if !md.is_dir() {
@@ -866,6 +931,19 @@ pub async fn local_copy(from: String, to: String) -> Result<(), String> {
         return Err(crate::archive::read_only());
     }
     if let Some((arch, inner)) = crate::archive::split(&from).filter(|(_, i)| !i.is_empty()) {
+        if crate::diskimg::inside(&to).is_some() {
+            // from an archive into a disk image: through a temporary copy
+            return tokio::task::spawn_blocking(move || {
+                let tmp = std::path::PathBuf::from(crate::archive::extract_temp(&from)?);
+                let r = copy_tree(&tmp, std::path::Path::new(&to));
+                if let Some(d) = tmp.parent() {
+                    let _ = std::fs::remove_dir_all(d);
+                }
+                r
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+        }
         return tokio::task::spawn_blocking(move || crate::archive::extract(&arch, &inner, std::path::Path::new(&to))).await.map_err(|e| e.to_string())?;
     }
     tokio::task::spawn_blocking(move || copy_tree(std::path::Path::new(&from), std::path::Path::new(&to)))
@@ -880,7 +958,13 @@ pub async fn local_move(from: String, to: String) -> Result<(), String> {
         return Err(crate::archive::read_only());
     }
     tokio::task::spawn_blocking(move || {
-        if crate::cbm::in_image(&from).is_some() || crate::cbm::in_image(&to).is_some() {
+        let (a, b) = (crate::diskimg::inside(&from), crate::diskimg::inside(&to));
+        if let (Some(a), Some(b)) = (&a, &b) {
+            if a.move_to(b)? {
+                return Ok(());
+            }
+        }
+        if a.is_some() || b.is_some() {
             return local_move_blocking(&from, &to);
         }
         if std::fs::rename(&from, &to).is_ok() {
@@ -926,10 +1010,10 @@ pub fn finish_splash(app: &AppHandle) {
 /// command line), waiting for the UI to take them.
 static OPEN_FILES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// The arguments that are disk images (.d64 / .d71 / .d81) FtpStar can open.
+/// The arguments that are disk images (.d64 / .d71 / .d81 / .adf / .hdf / .vhd) FtpStar can open.
 pub fn disk_images<I: IntoIterator<Item = String>>(args: I) -> Vec<String> {
     args.into_iter()
-        .filter(|a| crate::cbm::Kind::parse(std::path::Path::new(a).extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default().as_str()).is_some())
+        .filter(|a| crate::diskimg::is_image(a))
         .filter(|a| std::path::Path::new(a).is_file())
         .collect()
 }

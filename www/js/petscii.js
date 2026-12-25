@@ -632,3 +632,57 @@ export async function newImageDlg(dir, join) {
     return null;
   }
 }
+
+/** The same for an Amiga disk image: size, file system and name. */
+export async function newAdfDlg(dir, join) {
+  const size = h('select.inp', h('option', { value: 'dd' }, t('DD – 880 KB')), h('option', { value: 'hd' }, t('HD – 1,76 MB (csak HD-meghajtóhoz)')));
+  const fs = h('select.inp', h('option', { value: 'ofs' }, t('OFS (minden Amiga olvassa)')), h('option', { value: 'ffs' }, t('FFS (több hely, Kickstart 2.0-tól)')));
+  const file = h('input.inp', { value: 'disk.adf', spellcheck: 'false' });
+  const name = h('input.inp', { value: 'Empty', maxlength: 30, spellcheck: 'false' });
+  const res = await modal({
+    title: t('Új Amiga lemezkép'),
+    body: h('div',
+      h('div.sm-grid', h('label.field', h('span', t('Típus')), size), h('label.field', h('span', t('Fájlrendszer')), fs)),
+      h('label.field', h('span', t('Fájlnév')), file),
+      h('label.field', h('span', t('Lemez neve (max. 30)')), name)),
+    buttons: [{ label: t('Mégse'), value: null }, { label: t('Létrehozás'), value: () => ({ hd: size.value === 'hd', ffs: fs.value === 'ffs', file: file.value.trim(), name: name.value }), primary: true }],
+  });
+  if (!res || !res.file) return null;
+  const f = /\.adf$/i.test(res.file) ? res.file : res.file + '.adf';
+  const path = join(dir, f);
+  try {
+    await invoke('adf_create', { path, name: res.name, ffs: res.ffs, hd: res.hd });
+    toast(t('Létrehozva: {0}', f), 'ok');
+    return path;
+  } catch (e) {
+    toast(String(e), 'err');
+    return null;
+  }
+}
+
+/** New Amiga hard disk image: a partition table with one FFS partition (DH0). → its path, or null */
+export async function newHdfDlg(dir, join) {
+  const size = h('input.inp', { type: 'number', min: 4, max: 2000, value: 100 });
+  const file = h('input.inp', { value: 'disk.hdf', spellcheck: 'false' });
+  const name = h('input.inp', { value: 'System', maxlength: 30, spellcheck: 'false' });
+  const res = await modal({
+    title: t('Új Amiga merevlemez-kép'),
+    body: h('div',
+      h('label.field', h('span', t('Méret (MB, 4–2000)')), size),
+      h('label.field', h('span', t('Fájlnév')), file),
+      h('label.field', h('span', t('Lemez neve (max. 30)')), name),
+      h('div.note', t('Egy FFS partíció készül rajta (DH0), Kickstart 2.0-tól. Rendszer nincs rajta: a Workbench-et telepíteni kell.'))),
+    buttons: [{ label: t('Mégse'), value: null }, { label: t('Létrehozás'), value: () => ({ mb: Math.round(+size.value) || 0, file: file.value.trim(), name: name.value }), primary: true }],
+  });
+  if (!res || !res.file) return null;
+  const f = /\.hdf$/i.test(res.file) ? res.file : res.file + '.hdf';
+  const path = join(dir, f);
+  try {
+    await invoke('hdf_create', { path, name: res.name, mb: Math.max(0, res.mb) });
+    toast(t('Létrehozva: {0}', f), 'ok');
+    return path;
+  } catch (e) {
+    toast(String(e), 'err');
+    return null;
+  }
+}

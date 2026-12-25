@@ -32,6 +32,21 @@
 			<key>LSHandlerRank</key>
 			<string>Default</string>
 		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>adf</string>
+				<string>hdf</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>Amiga disk image</string>
+			<key>CFBundleTypeIconFile</key>
+			<string>amiga-disk</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Default</string>
+		</dict>
 	</array>
 </dict>
 </plist>

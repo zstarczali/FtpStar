@@ -29,7 +29,7 @@
 
 A two-pane file transfer client for **FTP, FTPS, SFTP, SMB (Windows shares, Samba), Amazon S3 (and S3-compatible storage), Microsoft OneDrive and Google Drive**, built with Tauri 2 and Rust. A sibling of [GitStar](https://github.com/zstarczali/GitStar): the same look, the same themes.
 
-Current version **0.9.7** · **[Website and downloads](https://www.c64va.pro/ftpstar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
+Current version **0.9.8** · **[Website and downloads](https://www.c64va.pro/ftpstar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
 
 Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .rpm). MIT-licensed.
 
@@ -47,6 +47,9 @@ Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .
   - **Commodore Ultimate** family (Ultimate 64, Ultimate II+ / II+L, Commodore 64 Ultimate) over the network: the files go over the device's FTP server, and the context menu runs a PRG, starts a CRT, plays a SID or MOD, mounts a D64/G64/D71/G71/D81 on drive A or B, ejects a disk, resets the C64 or reboots the Ultimate through its REST API (firmware 3.11+, with the optional network password). A local file can be run or mounted directly, without uploading it first.
   - **Agon Light 2 / Console8** over its USB cable (the VDP's CH340 serial port, 115200 baud). With the VDP's console mode the right pane is a real folder view: FtpStar types MOS commands (`cd`, `dir -l`, `mkdir`, `delete`, `rename`) and reads their answers. Uploads go as one YMODEM-1K batch to a receiver it starts in the current folder (`recv`, or envenomator's `ymodem -r`; VDP 2.16+). Downloads go through `ymodem -s` when envenomator's ymodem is installed. Without console mode the Agon is a send-only target. A Console window shows the Agon's text. See [Agon setup](#agon-setup).
   - Commodore disk images (`.d64`, `.d71`, `.d81`), read and written directly: open one like a folder in the local pane or as its own tab, copy files to and from it, delete and rename, see the free blocks, create empty images. A **PETSCII directory editor** draws the directory as a C64 lists it (pixel exact, with the [BESCII](https://codeberg.org/Dmian/font-bescii) font) for directory art, reordering, renaming, file types and the disk name / ID.
+  - Amiga disk images (`.adf`, 880 KB DD and 1.76 MB HD, OFS and FFS), read and written directly, with folders: open one like a folder in the local pane or as its own tab, copy files and folders to and from it, new folder, delete, rename and move, see the free blocks, create empty images. Disks with a directory cache are read-only; disks without an AmigaDOS file system (games with their own loader) cannot be opened.
+  - Amiga hard disk images (`.hdf`, and `.vhd` of fixed or dynamic size), with a partition table (RDB) or as a plain hardfile: the partitions are folders (`DH0`, `DH1`…). OFS and FFS partitions are read and written in place, PFS3 and SFS partitions are read-only. New, empty images (4–2000 MB, one FFS partition) can be created.
+  - Archives (`.zip`, `.7z`, `.tar`, `.tar.gz`, `.lha`, `.lzh`) open like a folder in the local panes, read-only: copy files out of them, also straight into a disk image, or extract the whole archive.
 - **Two panes**: local files on the left, the server on the right, a tab for every connection (with a colour per site).
 - **Views**: details, small icons or large icons per pane, with **image thumbnails** (also for files on the server).
 - **Transfer queue**: parallel transfers per connection, progress, speed and time left, stop, retry failed. While the queue is hidden, the status bar shows the overall progress. Folders are transferred with everything in them.

@@ -76,12 +76,12 @@ impl Local {
         };
         let show_hidden = self.store.settings().show_hidden;
         blocking(move || {
-            // an archive or a Commodore disk image is opened like a folder
+            // an archive or a disk image is opened like a folder
             if let Some((arch, inner)) = crate::archive::split(&dir.to_string_lossy()) {
                 return crate::archive::list(&arch, &inner);
             }
-            if let Some(img) = crate::cbm::image_root(&dir.to_string_lossy()) {
-                return crate::cbm::local_read(&img, |i| i.list());
+            if let Some(p) = crate::diskimg::split(&dir.to_string_lossy()) {
+                return p.list();
             }
             let mut out = vec![];
             for e in std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))? {
@@ -113,8 +113,8 @@ impl Local {
         if crate::archive::inside(&p.to_string_lossy()) {
             return Err(crate::archive::read_only());
         }
-        if crate::cbm::split_local(&p.to_string_lossy()).is_some() {
-            return Err(crate::cbm::no_folders());
+        if let Some(i) = crate::diskimg::split(&p.to_string_lossy()) {
+            return blocking(move || i.mkdir()).await;
         }
         blocking(move || std::fs::create_dir_all(&p).map_err(|e| format!("{}: {e}", p.display()))).await
     }
@@ -125,8 +125,8 @@ impl Local {
             if crate::archive::split(&p.to_string_lossy()).is_some_and(|(_, i)| !i.is_empty()) {
                 return Err(crate::archive::read_only());
             }
-            if let Some((img, name)) = crate::cbm::in_image(&p.to_string_lossy()) {
-                return crate::cbm::local_change(&img, |i| i.remove(&name));
+            if let Some(i) = crate::diskimg::inside(&p.to_string_lossy()) {
+                return i.remove();
             }
             let md = std::fs::symlink_metadata(&p).map_err(|e| format!("{}: {e}", p.display()))?;
             if md.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) }.map_err(|e| format!("{}: {e}", p.display()))
@@ -174,10 +174,11 @@ impl Local {
             let n = blocking(move || crate::archive::extract(&arch, &inner, &to).map(|_| std::fs::metadata(&to).map(|m| m.len()).unwrap_or(0))).await?;
             return p.add(n).or_else(|e| if e == CANCELLED { Ok(()) } else { Err(e) });
         }
-        if let Some((img, name)) = crate::cbm::in_image(&src.to_string_lossy()) {
+        if let Some(i) = crate::diskimg::inside(&src.to_string_lossy()) {
             p.check()?;
-            let b = blocking(move || crate::cbm::local_read(&img, |i| i.read_file(&name))).await?;
+            let (b, mtime) = blocking(move || i.read()).await?;
             tokio::fs::write(local, &b).await.map_err(|e| format!("{local}: {e}"))?;
+            crate::archive::set_mtime(std::path::Path::new(local), mtime);
             return p.add(b.len() as u64).or_else(|e| if e == CANCELLED { Ok(()) } else { Err(e) });
         }
         Self::copy(src, PathBuf::from(local), p).await
@@ -188,11 +189,12 @@ impl Local {
         if crate::archive::inside(&dst.to_string_lossy()) {
             return Err(crate::archive::read_only());
         }
-        if let Some((img, name)) = crate::cbm::in_image(&dst.to_string_lossy()) {
+        if let Some(i) = crate::diskimg::inside(&dst.to_string_lossy()) {
             p.check()?;
             let b = tokio::fs::read(local).await.map_err(|e| format!("{local}: {e}"))?;
             let n = b.len() as u64;
-            blocking(move || crate::cbm::local_change(&img, |i| i.write_file(&name, &b))).await?;
+            let mtime = tokio::fs::metadata(local).await.ok().and_then(|m| crate::commands::mtime(&m));
+            blocking(move || i.write(&b, mtime)).await?;
             return p.add(n).or_else(|e| if e == CANCELLED { Ok(()) } else { Err(e) });
         }
         Self::copy(PathBuf::from(local), dst, p).await

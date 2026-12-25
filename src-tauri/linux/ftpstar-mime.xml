@@ -7,4 +7,10 @@
     <glob pattern="*.d71"/>
     <glob pattern="*.d81"/>
   </mime-type>
+  <mime-type type="application/x-ftpstar-amiga-disk">
+    <comment>Amiga disk image</comment>
+    <icon name="ftpstar-amiga-disk"/>
+    <glob pattern="*.adf" weight="60"/>
+    <glob pattern="*.hdf" weight="60"/>
+  </mime-type>
 </mime-info>

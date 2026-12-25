@@ -1013,7 +1013,7 @@ pub fn no_folders() -> String {
 /// pane may work on the same image). Held only around synchronous work.
 static IMAGE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn image_lock() -> std::sync::MutexGuard<'static, ()> {
+pub(crate) fn image_lock() -> std::sync::MutexGuard<'static, ()> {
     IMAGE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -1032,7 +1032,7 @@ fn not_root(path: &str) -> Result<&str, String> {
 
 /// Writes the image through a temporary file; when that cannot replace the
 /// image (an emulator holds it open on Windows), directly.
-fn save_image(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn save_image(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = path.with_extension("ftpstar-tmp");
     if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, path).is_ok() {
         return Ok(());

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- File icon of .adf: a 3.5" floppy with the FtpStar star on its label.
+       After a change run: python scripts/disk-icon.py -->
+  <defs>
+    <linearGradient id="shell" x1="0" y1="0" x2="0.5" y2="1">
+      <stop offset="0" stop-color="#4f7fe0"/>
+      <stop offset="1" stop-color="#1e3a8a"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e5e7eb"/>
+      <stop offset="0.5" stop-color="#b6bcc8"/>
+      <stop offset="1" stop-color="#dfe3ea"/>
+    </linearGradient>
+    <linearGradient id="star" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#10b981"/>
+      <stop offset="0.35" stop-color="#06b6d4"/>
+      <stop offset="0.65" stop-color="#6366f1"/>
+      <stop offset="1" stop-color="#c026d3"/>
+    </linearGradient>
+  </defs>
+  <!-- shell with the cut corner; the write-protect hole is see-through -->
+  <path fill-rule="evenodd" fill="url(#shell)" stroke="#9db8f5" stroke-width="10" stroke-linejoin="round"
+    d="M46 22 H440 L490 72 V466 A24 24 0 0 1 466 490 H46 A24 24 0 0 1 22 466 V46 A24 24 0 0 1 46 22 Z
+       M430 420 V456 H462 V420 Z"/>
+  <!-- shutter -->
+  <rect x="136" y="27" width="236" height="150" rx="8" fill="url(#metal)"/>
+  <rect x="290" y="48" width="48" height="108" rx="6" fill="#1e2f66"/>
+  <!-- label -->
+  <path d="M82 226 A14 14 0 0 1 96 212 H402 A14 14 0 0 1 416 226 V485 H82 Z" fill="#f8f5ea"/>
+  <g>
+    <rect x="236" y="256" width="156" height="26" fill="#ef4444"/>
+    <rect x="236" y="296" width="156" height="26" fill="#f59e0b"/>
+    <rect x="236" y="336" width="156" height="26" fill="#22c55e"/>
+    <rect x="236" y="376" width="156" height="26" fill="#3b82f6"/>
+  </g>
+  <path transform="translate(160 330) scale(0.32) translate(-256 -262)" fill="url(#star)" stroke="url(#star)" stroke-width="34" stroke-linejoin="round"
+    d="M256 80 L310.1 201.6 L442.4 215.4 L343.5 304.4 L371.2 434.6 L256 368 L140.8 434.6 L168.5 304.4 L69.6 215.4 L201.9 201.6 Z"/>
+</svg>

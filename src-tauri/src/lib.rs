@@ -1,14 +1,17 @@
 mod ai;
 mod ollama;
+pub mod adf;
 pub mod agon;
 pub mod archive;
 pub mod cbm;
+pub mod diskimg;
 mod claude_cli;
 pub mod commands;
 pub mod conn;
 pub mod discover;
 pub mod ftp;
 pub mod gdrive;
+pub mod hdf;
 pub mod local;
 pub mod nextsd;
 pub mod onedrive;
@@ -21,6 +24,7 @@ pub mod thumb;
 pub mod ultimate;
 mod update;
 mod usage;
+pub mod vhd;
 pub mod xfer;
 
 use commands::AppState;
@@ -130,6 +134,10 @@ pub fn run() {
             commands::cbm_dir_read,
             commands::cbm_dir_write,
             commands::cbm_create,
+            commands::adf_info,
+            commands::adf_info_path,
+            commands::adf_create,
+            commands::hdf_create,
             commands::cbm_dir_read_path,
             commands::cbm_dir_write_path,
             commands::take_open_files,
