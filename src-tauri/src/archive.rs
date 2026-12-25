@@ -1,4 +1,5 @@
-//! Compressed archives (.zip, .7z, .tar, .tar.gz / .tgz, .lha / .lzh) in the local panes:
+//! Compressed archives (.zip, .7z, .tar, .tar.gz / .tgz, .lha / .lzh) and
+//! CD and disk images (.iso, .img) in the local panes:
 //! opened like a folder ("/a/b.zip/docs/readme.txt"), read-only. Files are
 //! copied out of them by extracting, and "Extract" unpacks the whole package.
 
@@ -18,6 +19,7 @@ enum Kind {
     TarGz,
     SevenZ,
     Lha,
+    Image,
 }
 
 fn kind(name: &str) -> Option<Kind> {
@@ -32,6 +34,8 @@ fn kind(name: &str) -> Option<Kind> {
         Some(Kind::SevenZ)
     } else if n.ends_with(".lha") || n.ends_with(".lzh") {
         Some(Kind::Lha)
+    } else if n.ends_with(".iso") || n.ends_with(".img") {
+        Some(Kind::Image)
     } else {
         None
     }
@@ -65,6 +69,8 @@ struct Item {
     dir: bool,
     size: u64,
     mtime: Option<i64>,
+    /// Where it is on a CD.
+    pieces: Vec<(u64, u64)>,
 }
 
 /// Every file and folder of an archive by its "a/b" path (folders made up
@@ -167,15 +173,21 @@ fn open_tar(path: &Path, k: Kind) -> Result<tar::Archive<Box<dyn Read>>, String>
 fn build_index(path: &Path) -> Result<BTreeMap<String, Item>, String> {
     let k = kind(&path.to_string_lossy()).ok_or("not an archive")?;
     let mut m = BTreeMap::new();
+    if k == Kind::Image {
+        crate::image::Image::open(path)?.members(&mut |e| {
+            m.insert(e.name, Item { dir: e.dir, size: e.size, mtime: e.mtime, pieces: e.pieces });
+        })?;
+        return Ok(m);
+    }
     let mut add = |name: &str, dir: bool, size: u64, mtime: Option<i64>| {
         let Some(n) = clean(name) else { return };
         // the folders above it
         let mut p = n.as_str();
         while let Some((parent, _)) = p.rsplit_once('/') {
-            m.entry(parent.to_string()).or_insert(Item { dir: true, size: 0, mtime: None });
+            m.entry(parent.to_string()).or_insert(Item { dir: true, size: 0, mtime: None, pieces: vec![] });
             p = parent;
         }
-        m.insert(n, Item { dir, size: if dir { 0 } else { size }, mtime });
+        m.insert(n, Item { dir, size: if dir { 0 } else { size }, mtime, pieces: vec![] });
     };
     if k == Kind::SevenZ {
         let a = sevenz_rust2::Archive::open(path).map_err(|e| seven_err(path, e))?;
@@ -325,7 +337,17 @@ pub fn extract(arch: &Path, inner: &str, to: &Path) -> Result<(), String> {
         set_mtime(dst, mtime);
         Ok(())
     };
-    if k == Kind::SevenZ {
+    if k == Kind::Image {
+        let mut img = crate::image::Image::open(arch)?;
+        for (name, i) in ix.iter() {
+            let Some(dst) = target(name) else { continue };
+            if i.dir {
+                std::fs::create_dir_all(&dst).map_err(|e| err(&dst, e))?;
+            } else {
+                img.read(name, i.size, &i.pieces, &mut |r| write(&dst, r, i.mtime))?;
+            }
+        }
+    } else if k == Kind::SevenZ {
         let mut r = sevenz_rust2::ArchiveReader::open(arch, sevenz_rust2::Password::empty()).map_err(|e| seven_err(arch, e))?;
         let mut fail = None;
         r.for_each_entries(|e, rd| {
@@ -427,7 +449,7 @@ pub fn extract_temp(path: &str) -> Result<String, String> {
 pub fn default_folder(arch: &Path) -> PathBuf {
     let n = arch.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let l = n.to_lowercase();
-    let stem = [".tar.gz", ".tgz", ".tar", ".zip", ".jar", ".7z", ".lha", ".lzh"].iter().find(|e| l.ends_with(*e)).map(|e| &n[..n.len() - e.len()]).unwrap_or(&n);
+    let stem = [".tar.gz", ".tgz", ".tar", ".zip", ".jar", ".7z", ".lha", ".lzh", ".iso", ".img"].iter().find(|e| l.ends_with(*e)).map(|e| &n[..n.len() - e.len()]).unwrap_or(&n);
     arch.with_file_name(if stem.is_empty() { "archive" } else { stem })
 }
 

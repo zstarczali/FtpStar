@@ -1,6 +1,6 @@
 [package]
 name = "ftpstar"
-version = "0.9.8"
+version = "0.9.9"
 description = "FtpStar - FTP, SFTP, SMB, S3, OneDrive and Google Drive client"
 edition = "2021"
 license = "MIT"
@@ -38,6 +38,8 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 tar = "0.4"
 # .lha / .lzh archives
 delharc = "0.8"
+# FAT volumes in .img files
+fatfs = "0.3"
 flate2 = "1"
 sevenz-rust2 = { version = "0.27", default-features = false, features = ["bzip2", "ppmd", "deflate", "util", "compress"] }
 smb = { version = "0.13", default-features = false, features = ["async", "sign", "encrypt", "compress", "std-fs-impls"] }

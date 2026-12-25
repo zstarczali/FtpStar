@@ -66,9 +66,9 @@ const inImage = (tab, side) => !!tab && fsSide(tab, side) && isCbmImage(tab[side
 const inAmiga = (tab, side) => !!tab && fsSide(tab, side) && /\.(adf|hdf|vhd)([\\/]|$)/i.test(tab[side].path || '');
 /** The folder an Amiga disk image is in. */
 const amigaOuter = (p) => { const o = p.replace(/[\\/][^\\/]*\.(adf|hdf|vhd)([\\/].*)?$/i, '') || '/'; return /^[A-Za-z]:$/.test(o) ? o + '\\' : o; };
-/** A compressed archive, opened like a folder in the local panes (read-only). */
-const isArchive = (name) => /\.(zip|jar|7z|tar|tgz|tar\.gz|lha|lzh)$/i.test(name || '');
-const inArchive = (tab, side) => !!tab && fsSide(tab, side) && /\.(zip|jar|7z|tar|tgz|tar\.gz|lha|lzh)([\\/]|$)/i.test(tab[side].path || '');
+/** A compressed archive, or a CD / disk image (.iso, .img), opened like a folder in the local panes (read-only). */
+const isArchive = (name) => /\.(zip|jar|7z|tar|tgz|tar\.gz|lha|lzh|iso|img)$/i.test(name || '');
+const inArchive = (tab, side) => !!tab && fsSide(tab, side) && /\.(zip|jar|7z|tar|tgz|tar\.gz|lha|lzh|iso|img)([\\/]|$)/i.test(tab[side].path || '');
 /** The pane shows local files: the left one, or the right one of a local tab. */
 const fsSide = (tab, side) => side === 'local' || isLocalTab(tab);
 /** The real path of a pane path (the right pane of a local tab uses "/" paths). */
@@ -79,6 +79,9 @@ const diskPane = (tab, side) => inImage(tab, side) || (side === 'remote' && tab?
 const petsciiNames = () => uiGet('fs.petscii') !== '0';
 /** The name of a row: PETSCII when it is switched on for a disk image, else the text. */
 const rowName = (tab, side, e) => (diskPane(tab, side) && petsciiNames() && !e.dir ? nameCanvas(hostNameBytes(e.name)) : e.name);
+
+/** A tab of a disk image: the images of its left pane can be put in the right one. */
+const isDiskTab = (tab) => tab?.site.protocol === 'cbm' || tab?.site.protocol === 'adf';
 
 /** The side whose disk image the directory editor works on: the focused one first. */
 function dirSide(tab) {
@@ -222,7 +225,9 @@ function stepZoom(d) {
 
 function rememberTabs() {
   // saved sites by id; an unsaved local tab (two local panes) with its two folders
-  S.settings.open_sites = S.tabs.map((tb) => (S.sites.some((s) => s.id === tb.site.id) ? tb.site.id
+  // (a saved disk image site with another disk put in it: the site and that disk)
+  const saved = (id) => S.sites.some((s) => s.id === id);
+  S.settings.open_sites = S.tabs.map((tb) => (saved(tb.site.id) ? tb.site.id : saved(tb.baseSite) ? 'disk:' + JSON.stringify({ site: tb.baseSite, path: tb.site.disk_image })
     : isLocalTab(tb) ? 'local:' + JSON.stringify({ name: tb.site.name, l: tb.local.path, r: tb.remote.path }) : null)).filter(Boolean);
   saveSettings();
 }
@@ -244,7 +249,7 @@ function siteChanged(tab, site) {
   renderAll();
 }
 
-function openTab(site, { connect = true } = {}) {
+function openTab(site, { connect = true, baseSite = null } = {}) {
   // an Agon's serial port can be open only once: a second tab of it would not connect
   const same = site.protocol === 'agon' ? S.tabs.find((tb) => tb.site.protocol === 'agon' && (tb.site.id === site.id || (site.agon_port && tb.site.agon_port === site.agon_port))) : null;
   if (same) {
@@ -256,7 +261,7 @@ function openTab(site, { connect = true } = {}) {
     return same;
   }
   const tab = {
-    id: uid(), site: { ...site }, session: null, status: 'offline', error: null, compare: false, focus: 'remote',
+    id: uid(), site: { ...site }, baseSite, session: null, status: 'offline', error: null, compare: false, focus: 'remote',
     local: newPane('local', site.local_dir || S.settings.last_local_dir || S.local.home),
     remote: newPane('remote', site.remote_dir || '/'),
   };
@@ -1005,24 +1010,62 @@ function paintSelection(tab, side) {
   renderFoot(tab, side);
 }
 
+/** The site of a local disk image: the saved one, or a new unsaved one. */
+function imageSite(path) {
+  const protocol = isAmigaImage(path) ? 'adf' : 'cbm';
+  return S.sites.find((s) => s.protocol === protocol && normPath(s.disk_image || '') === normPath(path))
+    || { ...blankSite(protocol), name: baseName(path), disk_image: path, local_dir: localParent(path) || '' };
+}
+
+/** Puts another disk image in the right pane of a disk image tab. The old one stays when the new one cannot be opened. */
+async function changeDisk(tab, path) {
+  if (tab.status === 'connecting' || tab.changing) return;
+  if (tab.session && normPath(tab.site.disk_image || '') === normPath(path)) return listPane(tab, 'remote');
+  const busyJobs = () => S.queue.some((j) => j.tabId === tab.id && (j.status === 'running' || j.status === 'queued'));
+  const wait = () => toast(t('Még fut átvitel ezen a lemezen. Várd meg a végét, utána cserélhetsz lemezt.'), 'err');
+  if (busyJobs()) return wait();
+  const edited = S.watches.filter((w) => w.tabId === tab.id);
+  if (edited.length && !await confirmDlg(t('Lemezcsere'), t('Erről a lemezről szerkesztésre megnyitott fájlok: {0}\nA csere után a mentésük már nem kerül vissza a lemezre.', edited.map((w) => w.name).join(', ')), t('Lemezcsere'))) return;
+  const site = { ...imageSite(path) };
+  tab.changing = true;
+  try {
+    const r = await busy(() => invoke('connect', { site, password: '', acceptFingerprint: null }));
+    // closed, or something was started on the old disk in the meantime
+    if (!S.tabs.includes(tab) || busyJobs()) {
+      invoke('disconnect', { session: r.session }).catch(() => {});
+      if (S.tabs.includes(tab)) wait();
+      return;
+    }
+    if (tab.session) invoke('disconnect', { session: tab.session }).catch(() => {});
+    // nothing of the old disk may be written to the new one
+    S.watches = S.watches.filter((w) => w.tabId !== tab.id);
+    for (const j of S.queue) if (j.tabId === tab.id) j.tabId = null;
+    if (S.clip?.side === 'remote' && S.clip.tabId === tab.id) S.clip = null;
+    if (S.sites.some((x) => x.id === tab.site.id)) tab.baseSite = tab.site.id;
+    Object.assign(tab, { site, session: r.session, status: 'connected', error: null, home: r.home || '/', resume: null });
+    const old = tab.remote;
+    tab.remote = { ...newPane('remote', tab.home), view: old.view, sort: old.sort };
+    rememberTabs();
+    renderAll();
+    await listPane(tab, 'remote', { keepSel: false });
+  } catch (e) {
+    toast(`${baseName(path)}: ${friendly(e)}`, 'err');
+  } finally {
+    tab.changing = false;
+  }
+}
+
 /** Opens a local disk image in a tab: its saved site, an open tab, or a new unsaved one. */
 async function openImageTab(path, { edit = false } = {}) {
-  const protocol = isAmigaImage(path) ? 'adf' : 'cbm';
-  const same = (s) => s.protocol === protocol && normPath(s.disk_image || '') === normPath(path);
+  const site = imageSite(path);
+  const same = (s) => s.protocol === site.protocol && normPath(s.disk_image || '') === normPath(path);
   let tab = S.tabs.find((tb) => same(tb.site));
   if (tab) activate(S.tabs.indexOf(tab));
   else {
-    let site = S.sites.find(same);
-    if (!site) {
-      site = blankSite(protocol);
-      site.name = baseName(path);
-      site.disk_image = path;
-      site.local_dir = localParent(path) || '';
-    }
     tab = openTab(site, { connect: false });
   }
   if (!tab.session) await connectTab(tab);
-  if (edit && tab.session && protocol === 'cbm') editDir(tab);
+  if (edit && tab.session && site.protocol === 'cbm') editDir(tab);
 }
 
 // ───────────────────────── uploads from GitStar ─────────────────────────
@@ -1227,7 +1270,10 @@ function openEntry(tab, side, name) {
   // a file: open it in its default app (a remote one through a temporary
   // copy that is uploaded again when saved); F5 / dragging transfers
   if (fsSide(tab, side) && isArchive(name) && !inArchive(tab, side) && !inAmiga(tab, side)) return navigate(tab, side, sideJoin(side, pane.path, name));
-  if (fsSide(tab, side) && isDiskImage(name) && !inImage(tab, side) && !inAmiga(tab, side)) return navigate(tab, side, sideJoin(side, pane.path, name));
+  if (fsSide(tab, side) && isDiskImage(name) && !inImage(tab, side) && !inAmiga(tab, side)) {
+    const p = sideJoin(side, pane.path, name);
+    return side === 'local' && isDiskTab(tab) && !inArchive(tab, side) ? changeDisk(tab, p) : navigate(tab, side, p);
+  }
   if (side === 'local') invoke('open_path', { path: sideJoin(side, pane.path, name) }).catch((er) => toast(String(er), 'err'));
   else if (isLocalTab(tab)) invoke('open_path', { path: nativeOf(sideJoin(side, pane.path, name)) }).catch((er) => toast(String(er), 'err'));
   else if (tab.session && isUltimate(tab) && ultRunOp(name)) ultRun(tab, { file: sideJoin(side, pane.path, name) }, name);
@@ -1347,7 +1393,8 @@ function paneMenu(e, tab, side) {
       if (r) agonRun(tab, full, r.args);
     } } : null,
     remote && one && !one.dir ? { label: t('Szerkesztés (automatikus visszatöltés)'), icon: 'edit', action: () => editRemote(tab) } : null,
-    fsSide(tab, side) && one && !one.dir && isDiskImage(one.name) && !inImage(tab, side) && !inAmiga(tab, side) ? { label: t('Lemezkép megnyitása'), icon: 'disk', action: () => navigate(tab, side, full) } : null,
+    !remote && isDiskTab(tab) && one && !one.dir && isDiskImage(one.name) && !inImage(tab, side) && !inAmiga(tab, side) && !inArchive(tab, side) ? { label: t('Lemez berakása a jobb oldalra'), icon: 'disk', action: () => changeDisk(tab, full) } : null,
+    fsSide(tab, side) && one && !one.dir && isDiskImage(one.name) && !inImage(tab, side) && !inAmiga(tab, side) ? { label: !remote && isDiskTab(tab) ? t('Lemezkép megnyitása itt, a bal oldalon') : t('Lemezkép megnyitása'), icon: 'disk', action: () => navigate(tab, side, full) } : null,
     fsSide(tab, side) && one && !one.dir && isCbmImage(one.name) && !inImage(tab, side) && !inAmiga(tab, side) ? { label: t('Könyvtár szerkesztése (PETSCII)…'), icon: 'edit', action: () => editImageFile(tab, fsPath(side, full)) } : null,
     fsSide(tab, side) && one && !one.dir && isDiskImage(one.name) && !inImage(tab, side) && !inAmiga(tab, side) ? { label: t('Megnyitás külön fülön'), icon: 'disk', action: () => openImageTab(fsPath(side, full)) } : null,
     inImage(tab, side) ? { label: t('Könyvtár szerkesztése (PETSCII)…'), icon: 'edit', action: () => editDir(tab, side) } : null,
@@ -2613,7 +2660,7 @@ function renderQueueHead() {
     errs.length ? h('span.q-err', t('{0} hiba', errs.length)) : null,
     speed ? h('span.q-speed', fmtSpeed(speed) + (leftBytes ? ' · ' + t('hátra: {0}', fmtEta(leftBytes / speed)) : '')) : null,
     h('span.grow'),
-    errs.length ? h('button.btn.sm', { on: { click: () => { errs.forEach((j) => { j.status = 'queued'; j.error = null; j.done = 0; }); renderQueue(); pump(); } } }, icon('refresh'), t('Hibásak újra')) : null,
+    errs.length ? h('button.btn.sm', { on: { click: () => { errs.filter((j) => S.tabs.some((x) => x.id === j.tabId)).forEach((j) => { j.status = 'queued'; j.error = null; j.done = 0; }); renderQueue(); pump(); } } }, icon('refresh'), t('Hibásak újra')) : null,
     running.length || queued.length ? h('button.btn.sm', { on: { click: () => [...queued, ...running].forEach(cancelJob) } }, icon('stop'), t('Összes leállítása')) : null,
     h('button.btn.sm', { disabled: !S.queue.some((j) => ['done', 'cancelled', 'skipped'].includes(j.status)) || null, on: { click: () => { S.queue = S.queue.filter((j) => !['done', 'cancelled', 'skipped'].includes(j.status)); renderQueue(); } } }, t('Befejezettek törlése')),
     h('button.icon-btn', { title: t('Elrejtés'), on: { click: () => { S.queueOpen = false; uiSet('fs.queueOpen', '0'); renderQueue(); renderToolbar(); renderXferStatus(); } } }, icon('down')));
@@ -2662,9 +2709,9 @@ function updateJobRow(j) {
 // ───────────────────────── edit a remote file ─────────────────────────
 
 /** The name of an archive without its extension: the folder it is unpacked into. */
-const archiveStem = (name) => name.replace(/\.(zip|jar|7z|tar|tgz|tar\.gz|lha|lzh)$/i, '') || 'archive';
+const archiveStem = (name) => name.replace(/\.(zip|jar|7z|tar|tgz|tar\.gz|lha|lzh|iso|img)$/i, '') || 'archive';
 /** The folder that holds the archive a path is in. */
-const archiveOuter = (p) => { const o = p.replace(/[\\/][^\\/]*\.(zip|jar|7z|tar|tgz|tar\.gz|lha|lzh)([\\/].*)?$/i, '') || '/'; return /^[A-Za-z]:$/.test(o) ? o + '\\' : o; };
+const archiveOuter = (p) => { const o = p.replace(/[\\/][^\\/]*\.(zip|jar|7z|tar|tgz|tar\.gz|lha|lzh|iso|img)([\\/].*)?$/i, '') || '/'; return /^[A-Za-z]:$/.test(o) ? o + '\\' : o; };
 
 /** Unpacks an archive of a local pane: into a folder named after it, or into the current folder. */
 async function extractArchive(tab, side, full, here) {
@@ -3537,6 +3584,16 @@ async function init() {
       const tab = openTab({ ...blankSite('local'), name: v.name || t('Helyi fájlok'), local_dir: v.l || '' }, { connect: false });
       tab.resume = v.r || null;
       connectTab(tab, null, '');
+      continue;
+    }
+    if (id.startsWith('disk:')) {
+      // the disk that was in the tab last; the site's own one when that file is gone
+      let v = {};
+      try { v = JSON.parse(id.slice(5)); } catch {}
+      const base = S.sites.find((s) => s.id === v.site);
+      if (!base) continue;
+      const there = v.path && (await invoke('local_stat', { path: v.path }).catch(() => null))?.exists;
+      if (there) openTab(imageSite(v.path), { baseSite: base.id }); else openTab(base);
       continue;
     }
     const site = S.sites.find((s) => s.id === id);

@@ -29,7 +29,7 @@
 
 A two-pane file transfer client for **FTP, FTPS, SFTP, SMB (Windows shares, Samba), Amazon S3 (and S3-compatible storage), Microsoft OneDrive and Google Drive**, built with Tauri 2 and Rust. A sibling of [GitStar](https://github.com/zstarczali/GitStar): the same look, the same themes.
 
-Current version **0.9.8** · **[Website and downloads](https://www.c64va.pro/ftpstar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
+Current version **0.9.9** · **[Website and downloads](https://www.c64va.pro/ftpstar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
 
 Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .rpm). MIT-licensed.
 
@@ -49,7 +49,8 @@ Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .
   - Commodore disk images (`.d64`, `.d71`, `.d81`), read and written directly: open one like a folder in the local pane or as its own tab, copy files to and from it, delete and rename, see the free blocks, create empty images. A **PETSCII directory editor** draws the directory as a C64 lists it (pixel exact, with the [BESCII](https://codeberg.org/Dmian/font-bescii) font) for directory art, reordering, renaming, file types and the disk name / ID.
   - Amiga disk images (`.adf`, 880 KB DD and 1.76 MB HD, OFS and FFS), read and written directly, with folders: open one like a folder in the local pane or as its own tab, copy files and folders to and from it, new folder, delete, rename and move, see the free blocks, create empty images. Disks with a directory cache are read-only; disks without an AmigaDOS file system (games with their own loader) cannot be opened.
   - Amiga hard disk images (`.hdf`, and `.vhd` of fixed or dynamic size), with a partition table (RDB) or as a plain hardfile: the partitions are folders (`DH0`, `DH1`…). OFS and FFS partitions are read and written in place, PFS3 and SFS partitions are read-only. New, empty images (4–2000 MB, one FFS partition) can be created.
-  - Archives (`.zip`, `.7z`, `.tar`, `.tar.gz`, `.lha`, `.lzh`) open like a folder in the local panes, read-only: copy files out of them, also straight into a disk image, or extract the whole archive.
+  - Changing disks: in the tab of a disk image, double-click another image in the left pane to put it in the right one, so one site is enough for a whole folder of disks.
+  - Archives (`.zip`, `.7z`, `.tar`, `.tar.gz`, `.lha`, `.lzh`) and images (`.iso`: ISO 9660 with Rock Ridge / Joliet; `.img`: FAT, Amiga or CD contents) open like a folder in the local panes, read-only: copy files out of them, also straight into a disk image, or extract the whole archive.
 - **Two panes**: local files on the left, the server on the right, a tab for every connection (with a colour per site).
 - **Views**: details, small icons or large icons per pane, with **image thumbnails** (also for files on the server).
 - **Transfer queue**: parallel transfers per connection, progress, speed and time left, stop, retry failed. While the queue is hidden, the status bar shows the overall progress. Folders are transferred with everything in them.

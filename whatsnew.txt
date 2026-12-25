@@ -1,6 +1,24 @@
 FtpStar - What's new
 ====================
 
+0.9.9
+-----
+- Change disks without a site for each one: in the tab of a disk image,
+  double-click another image in the left pane (.d64, .d71, .d81, .adf,
+  .hdf, .vhd) and it opens in the right pane, in place of the old one.
+  A Commodore disk can be followed by an Amiga one. If the new image
+  cannot be opened, the old one stays.
+  - The tab of a saved site comes back with its last disk at the next
+    start. The site's own settings do not change.
+  - To open an image in the left pane instead, for copying from one disk
+    to another: "Open disk image here, on the left" in its context menu.
+- .iso and .img files open like a .zip in the local panes: read-only,
+  browse, open or copy files out of them, extract the whole image.
+  - .iso: CD images with Rock Ridge or Joliet long names. UDF-only discs
+    (some DVDs, Blu-ray) are not supported.
+  - .img: FAT12, FAT16 and FAT32 (with partitions or without), Amiga
+    floppies and hard disks, and CD images; found out from the contents.
+
 0.9.8
 -----
 - Amiga disk images: .adf, 880 KB (DD) and 1.76 MB (HD), with the OFS

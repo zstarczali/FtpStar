@@ -12,6 +12,7 @@ pub mod discover;
 pub mod ftp;
 pub mod gdrive;
 pub mod hdf;
+pub mod image;
 pub mod local;
 pub mod nextsd;
 pub mod onedrive;

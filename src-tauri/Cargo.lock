@@ -1805,6 +1805,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
+name = "fatfs"
+version = "0.3.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05669f8e7e2d7badc545c513710f0eba09c2fbef683eb859fd79c46c355048e0"
+dependencies = [
+ "bitflags 1.3.2",
+ "byteorder",
+ "chrono",
+ "log",
+]
+
+[[package]]
 name = "fax"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1974,7 +1986,7 @@ dependencies = [
 
 [[package]]
 name = "ftpstar"
-version = "0.9.8"
+version = "0.9.9"
 dependencies = [
  "amiga-ffs",
  "amiga-rdb",
@@ -1984,6 +1996,7 @@ dependencies = [
  "chrono",
  "delharc",
  "disk-core",
+ "fatfs",
  "flate2",
  "fs-amiga",
  "futures-util",

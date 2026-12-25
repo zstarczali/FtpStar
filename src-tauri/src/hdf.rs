@@ -875,15 +875,3 @@ mod tests {
         let _ = std::fs::remove_file(&p);
     }
 }
-#[cfg(test)]
-#[test]
-fn zz_oracle() {
-    let d = std::env::var("OD").unwrap();
-    let p = format!("{d}/a.vhd");
-    let raw = format!("{d}/a.hdf");
-    create(&raw, "S", 40).unwrap();
-    std::fs::write(&p, crate::vhd::make(&std::fs::read(&raw).unwrap(), true)).unwrap();
-    for i in [&p, &raw] {
-        local(Path::new(i), true, |h| { h.mkdir("DH0/a")?; for k in 0..40usize { h.write_file(&format!("DH0/a/f{k}"), &vec![k as u8 + 1; k * 20_000], Some(1_700_000_000))?; } h.remove("DH0/a/f3") }).unwrap();
-    }
-}
