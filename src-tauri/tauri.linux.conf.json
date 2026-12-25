@@ -2,7 +2,10 @@
   "bundle": {
     "linux": {
       "deb": {
+        "conflicts": ["ftp-star"],
+        "replaces": ["ftp-star"],
         "files": {
+          "/usr/bin/ftpstar": "linux/ftpstar",
           "/usr/share/mime/packages/filestar.xml": "linux/filestar-mime.xml",
           "/usr/share/icons/hicolor/32x32/mimetypes/filestar-cbm-disk.png": "icons/disk/32.png",
           "/usr/share/icons/hicolor/64x64/mimetypes/filestar-cbm-disk.png": "icons/disk/64.png",
@@ -15,7 +18,9 @@
         }
       },
       "rpm": {
+        "obsoletes": ["ftp-star"],
         "files": {
+          "/usr/bin/ftpstar": "linux/ftpstar",
           "/usr/share/mime/packages/filestar.xml": "linux/filestar-mime.xml",
           "/usr/share/icons/hicolor/32x32/mimetypes/filestar-cbm-disk.png": "icons/disk/32.png",
           "/usr/share/icons/hicolor/64x64/mimetypes/filestar-cbm-disk.png": "icons/disk/64.png",

@@ -42,6 +42,7 @@
   "bundle": {
     "active": true,
     "license": "MIT",
+    "publisher": "FileStar",
     "targets": "all",
     "externalBin": [
       "binaries/filestar-hdfmonkey"
@@ -81,6 +82,11 @@
         "role": "Editor"
       }
     ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh"
+      }
+    },
     "macOS": {
       "signingIdentity": "-"
     }

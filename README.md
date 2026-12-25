@@ -33,6 +33,7 @@ Current version **0.9.9** · **[Website and downloads](https://www.c64va.pro/fil
 
 Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .rpm). MIT-licensed.
 
+FileStar was called FtpStar up to version 0.9.8; this repository and the settings folder keep the old name.
 
 ## Features
 

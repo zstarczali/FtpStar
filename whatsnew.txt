@@ -3,6 +3,14 @@ FileStar - What's new
 
 0.9.9
 -----
+- FtpStar has a new name: FileStar. It does much more than FTP by now.
+  - Your sites and settings stay: the program keeps its settings folder.
+  - "Check for updates" of FtpStar installs FileStar. On Windows and
+    from the Linux packages it takes the place of the old program. On
+    a Mac the update keeps the old file name (FtpStar.app); if you
+    install from the .dmg, delete the old FtpStar.app yourself.
+  - "Upload with FileStar" in GitStar needs GitStar 1.0.19 or later on
+    Windows and macOS.
 - Change disks without a site for each one: in the tab of a disk image,
   double-click another image in the left pane (.d64, .d71, .d81, .adf,
   .hdf, .vhd) and it opens in the right pane, in place of the old one.
