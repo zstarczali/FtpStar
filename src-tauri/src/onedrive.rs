@@ -1,7 +1,7 @@
 //! Microsoft OneDrive through Microsoft Graph.
 //!
-//! Sign-in is the OAuth device-code flow: FtpStar shows a short code, the user
-//! enters it at microsoft.com/devicelogin, and FtpStar receives a refresh token,
+//! Sign-in is the OAuth device-code flow: FileStar shows a short code, the user
+//! enters it at microsoft.com/devicelogin, and FileStar receives a refresh token,
 //! saved with the site. It needs an Azure app registration (public client,
 //! "Allow public client flows" on); its client id is set in Settings.
 
@@ -23,7 +23,7 @@ fn client() -> reqwest::Client {
     reqwest::Client::builder()
         .connect_timeout(crate::settings::net_timeout())
         .read_timeout(crate::settings::net_timeout().max(Duration::from_secs(30)))
-        .user_agent(concat!("FtpStar/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("FileStar/", env!("CARGO_PKG_VERSION")))
         .build()
         .unwrap_or_default()
 }

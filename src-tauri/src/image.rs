@@ -65,7 +65,7 @@ impl Image {
         let mut b = [0u8; 6];
         let udf = (16..32).any(|s| img.seek(SeekFrom::Start(s * 2048)).and_then(|_| img.read_exact(&mut b)).is_ok() && &b[1..4] == b"NSR" || &b[1..6] == b"BEA01");
         Err(if udf {
-            tr("Ez egy UDF lemez (DVD / Blu-ray) ISO 9660 rész nélkül, ezt az FtpStar nem ismeri.", "This is a UDF disc (DVD / Blu-ray) without an ISO 9660 part, FtpStar does not know it.")
+            tr("Ez egy UDF lemez (DVD / Blu-ray) ISO 9660 rész nélkül, ezt a FileStar nem ismeri.", "This is a UDF disc (DVD / Blu-ray) without an ISO 9660 part, FileStar does not know it.")
         } else {
             tr("Ismeretlen fájlrendszer a képfájlban. FAT, ISO 9660 és Amiga lemezek képe nyitható meg.", "Unknown file system in the image. Images of FAT, ISO 9660 and Amiga disks can be opened.")
         })
@@ -548,7 +548,7 @@ mod tests {
     }
 
     fn dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("ftpstar-image-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("filestar-image-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d

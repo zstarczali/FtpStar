@@ -239,7 +239,7 @@ where
                 ));
             }
         }
-        // FtpStar patch: the macOS SMB server ends a successful NTLM login without
+        // FileStar patch: the macOS SMB server ends a successful NTLM login without
         // the SPNEGO mechListMIC (or with no token at all), so SSPI never reports
         // completion. The final reply has already been checked to be signed with
         // the session key (validate_setup_response), which proves the server knows

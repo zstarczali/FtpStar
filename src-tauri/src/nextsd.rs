@@ -48,13 +48,13 @@ fn decode(bytes: &[u8]) -> String {
 }
 
 /// The hdfmonkey to use: the one set in Settings, else the one that comes with
-/// FtpStar, else the one next to the image, else the one on the PATH.
+/// FileStar, else the one next to the image, else the one on the PATH.
 fn find_tool(set: &str, image: &Path) -> PathBuf {
     let set = set.trim().trim_matches('"');
     if !set.is_empty() {
         return PathBuf::from(set);
     }
-    let bundled = if cfg!(windows) { "ftpstar-hdfmonkey.exe" } else { "ftpstar-hdfmonkey" };
+    let bundled = if cfg!(windows) { "filestar-hdfmonkey.exe" } else { "filestar-hdfmonkey" };
     if let Some(p) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(bundled))) {
         if p.is_file() {
             return p;
@@ -171,7 +171,7 @@ impl NextSd {
         if !same && self.exists(to).await? {
             return Err(format!("already exists: {to}"));
         }
-        let tmp = std::env::temp_dir().join(format!("ftpstar-nextsd-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("filestar-nextsd-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
         let r = self.rename_via(from, to, dir, same, &tmp).await;
@@ -182,7 +182,7 @@ impl NextSd {
     async fn rename_via(&self, from: &str, to: &str, dir: bool, same: bool, tmp: &Path) -> Result<(), String> {
         // only the case changes: through a temporary name, as FAT sees the two as one
         if same {
-            let mid = format!("{}.~ftpstar", rel(from));
+            let mid = format!("{}.~filestar", rel(from));
             Box::pin(self.rename_via(from, &mid, dir, false, tmp)).await?;
             return Box::pin(self.rename_via(&mid, to, dir, false, tmp)).await;
         }

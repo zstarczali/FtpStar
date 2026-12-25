@@ -1,10 +1,10 @@
 //! ZX Spectrum Next SD image through hdfmonkey, on new images made with the
-//! hdfmonkey built by build.rs. FTPSTAR_HDFMONKEY can point at another one.
+//! hdfmonkey built by build.rs. FILESTAR_HDFMONKEY can point at another one.
 
-use ftpstar_lib::conn::Conn;
-use ftpstar_lib::nextsd::NextSd;
-use ftpstar_lib::settings::Site;
-use ftpstar_lib::xfer::Progress;
+use filestar_lib::conn::Conn;
+use filestar_lib::nextsd::NextSd;
+use filestar_lib::settings::Site;
+use filestar_lib::xfer::Progress;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -15,8 +15,8 @@ fn p() -> Progress {
 
 /// A temporary folder (with an accented name) and a new image in it.
 fn image(name: &str, size: &str) -> (PathBuf, Site, String) {
-    let tool = std::env::var("FTPSTAR_HDFMONKEY").unwrap_or_else(|_| env!("FTPSTAR_BUILT_HDFMONKEY").into());
-    let tmp = std::env::temp_dir().join(format!("ftpstar-sdkép-{name}-{}", std::process::id()));
+    let tool = std::env::var("FILESTAR_HDFMONKEY").unwrap_or_else(|_| env!("FILESTAR_BUILT_HDFMONKEY").into());
+    let tmp = std::env::temp_dir().join(format!("filestar-sdkép-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
     let img = tmp.join("tűkör.img").display().to_string();
     let out = std::process::Command::new(&tool).args(["create", &img, size]).output().expect("hdfmonkey");
@@ -31,7 +31,7 @@ async fn round_trip() {
     assert_eq!(home, "/");
     let c = Conn::NextSd(sd);
 
-    let dir = std::env::temp_dir().join(format!("ftpstar-nextsd-testő-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("filestar-nextsd-testő-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let src = dir.join("src.txt");
     std::fs::write(&src, b"hello next").unwrap();

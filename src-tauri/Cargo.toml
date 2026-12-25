@@ -1,12 +1,12 @@
 [package]
-name = "ftpstar"
+name = "filestar"
 version = "0.9.9"
-description = "FtpStar - FTP, SFTP, SMB, S3, OneDrive and Google Drive client"
+description = "FileStar - FTP, SFTP, SMB, S3, OneDrive and Google Drive client"
 edition = "2021"
 license = "MIT"
 
 [lib]
-name = "ftpstar_lib"
+name = "filestar_lib"
 crate-type = ["cdylib", "rlib"]
 
 [build-dependencies]
@@ -64,6 +64,6 @@ strip = true
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
-# the smb crate with a fix for the macOS SMB server (see vendor/smb/FTPSTAR-PATCH.md)
+# the smb crate with a fix for the macOS SMB server (see vendor/smb/FILESTAR-PATCH.md)
 [patch.crates-io]
 smb = { path = "vendor/smb" }

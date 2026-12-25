@@ -60,7 +60,7 @@ pub fn cache_file(server: &str, path: &str, size: u64, mtime: i64) -> PathBuf {
     h.update(format!("{server}\n{path}\n{size}\n{mtime}"));
     let name = format!("{:x}", h.finalize());
     let ext = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).filter(|e| e.len() <= 5).unwrap_or_default();
-    std::env::temp_dir().join("FtpStar").join("thumbs").join(format!("{}.{ext}", &name[..32]))
+    std::env::temp_dir().join("FileStar").join("thumbs").join(format!("{}.{ext}", &name[..32]))
 }
 
 #[cfg(test)]
@@ -69,7 +69,7 @@ mod tests {
 
     #[test]
     fn png_and_jpeg_thumbnails() {
-        let dir = std::env::temp_dir().join(format!("ftpstar-thumb-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("filestar-thumb-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let png = dir.join("a.png");
         image::RgbaImage::from_pixel(400, 200, image::Rgba([10, 20, 30, 128])).save(&png).unwrap();

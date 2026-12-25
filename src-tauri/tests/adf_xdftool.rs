@@ -1,6 +1,6 @@
 //! Amiga images checked against another implementation, amitools' xdftool:
 //! XDFTOOL="python -m amitools.tools.xdftool" cargo test --test adf_xdftool -- --ignored
-use ftpstar_lib::adf::{create, local_change, local_read};
+use filestar_lib::adf::{create, local_change, local_read};
 use std::path::Path;
 use std::process::Command;
 
@@ -26,7 +26,7 @@ fn run(tool: &str, img: &Path, args: &[&str]) -> String {
 #[test]
 #[ignore]
 fn both_ways() {
-    let dir = std::env::temp_dir().join(format!("ftpstar-xdf-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("filestar-xdf-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let data: Vec<u8> = (0..150_000u32).map(|i| (i * 7 + i / 251) as u8).collect();
     let (src, out) = (dir.join("src.bin"), dir.join("out.bin"));

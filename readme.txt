@@ -1,10 +1,10 @@
-FtpStar Installation Guide
+FileStar Installation Guide
 ==========================
 
 Version 0.9.9
 -------------
 On macOS the self-update installs the new version and restarts
-FtpStar, instead of only opening the downloaded .dmg.
+FileStar, instead of only opening the downloaded .dmg.
 
 A two-pane FTP, FTPS, SFTP, SMB (Windows shares, Samba), Amazon S3
 (and S3-compatible), Microsoft OneDrive and Google Drive client with a
@@ -38,7 +38,7 @@ Large S3 transfers are no longer cut off after 60 seconds.
 
 The main-window "Buy me a coffee" button appears after 10 minutes of
 foreground use. The timer pauses while the window is unfocused or hidden
-and resets each time FtpStar starts. The button is also available in the
+and resets each time FileStar starts. The button is also available in the
 About dialog at any time.
 
 See whatsnew.txt for the release history.
@@ -52,67 +52,67 @@ Windows x64 and ARM64
 ---------------------
 1. Open Settings > System > About and check System type.
 2. For an x64 processor, choose the NSIS .exe from the
-   FtpStar-x86_64-pc-windows-msvc artifact. For an ARM processor, choose
-   the .exe from FtpStar-aarch64-pc-windows-msvc.
-3. Run the FtpStar .exe installer. If the WebView2 Runtime is missing,
+   FileStar-x86_64-pc-windows-msvc artifact. For an ARM processor, choose
+   the .exe from FileStar-aarch64-pc-windows-msvc.
+3. Run the FileStar .exe installer. If the WebView2 Runtime is missing,
    the installer downloads it, which requires an internet connection.
    SmartScreen may warn about the unsigned installer. If you have
    verified the download source, select "More info" and then "Run anyway"
    if Windows offers that option.
-4. Open FtpStar from the Start menu.
+4. Open FileStar from the Start menu.
 
 macOS Apple Silicon (ARM64) and Intel (x64)
 ------------------------------------------
 1. Open Apple menu > About This Mac and check the chip or processor.
    For an Apple M-series chip, choose the .dmg from
-   FtpStar-aarch64-apple-darwin. For an Intel processor, choose the .dmg
-   from FtpStar-x86_64-apple-darwin.
-2. Open the .dmg, drag FtpStar.app into Applications, and eject the disk
+   FileStar-aarch64-apple-darwin. For an Intel processor, choose the .dmg
+   from FileStar-x86_64-apple-darwin.
+2. Open the .dmg, drag FileStar.app into Applications, and eject the disk
    image.
-3. Open FtpStar from Applications. If Gatekeeper blocks the app because
+3. Open FileStar from Applications. If Gatekeeper blocks the app because
    the developer cannot be verified, check the download source. After
    the first launch attempt, open System Settings > Privacy & Security,
    choose "Open Anyway" if available, and confirm.
    Apple guide: https://support.apple.com/en-ie/102445
-4. If macOS says that "FtpStar is damaged and can't be opened", or
+4. If macOS says that "FileStar is damaged and can't be opened", or
    "Open Anyway" does not appear, remove the quarantine flag that macOS
    puts on downloaded files. The app is not signed by Apple, so macOS
    blocks it. Run this in Terminal after copying the app to
    Applications:
 
-     xattr -dr com.apple.quarantine /Applications/FtpStar.app
+     xattr -dr com.apple.quarantine /Applications/FileStar.app
 
    If it still does not open, clear all extended attributes:
 
-     xattr -cr /Applications/FtpStar.app
+     xattr -cr /Applications/FileStar.app
 
-   Then open FtpStar from Applications again. Repeat this after
+   Then open FileStar from Applications again. Repeat this after
    installing a new version, including one installed by the self-update.
 
 Linux x64
 ---------
 Run "uname -m" and confirm that it reports x86_64. The
-FtpStar-x86_64-unknown-linux-gnu artifact contains three formats.
+FileStar-x86_64-unknown-linux-gnu artifact contains three formats.
 Run the commands from the download folder and replace the example
 filenames with the actual filenames.
 
 Debian or Ubuntu (.deb)
   sudo apt update
-  sudo apt install ./FtpStar_amd64.deb
-  Open FtpStar from the application menu.
+  sudo apt install ./FileStar_amd64.deb
+  Open FileStar from the application menu.
 
 Fedora or another DNF-based distribution (.rpm)
-  sudo dnf install ./FtpStar.x86_64.rpm
-  Open FtpStar from the application menu.
+  sudo dnf install ./FileStar.x86_64.rpm
+  Open FileStar from the application menu.
 
 AppImage
-  chmod +x ./FtpStar_amd64.AppImage
-  ./FtpStar_amd64.AppImage
+  chmod +x ./FileStar_amd64.AppImage
+  ./FileStar_amd64.AppImage
 
   If you get a FUSE error, install your distribution's FUSE 2
   compatibility package (libfuse2 on Ubuntu 22.04 or libfuse2t64 on
   Ubuntu 24.04), or try:
-  ./FtpStar_amd64.AppImage --appimage-extract-and-run
+  ./FileStar_amd64.AppImage --appimage-extract-and-run
 
 First connection
 ----------------
@@ -145,7 +145,7 @@ right-click):
   after a cut the originals are removed once they arrived,
 - into another connection's tab they go server to server, through a
   temporary folder on this computer.
-Local files copied in FtpStar can be pasted in Explorer / Finder, and
+Local files copied in FileStar can be pasted in Explorer / Finder, and
 files copied there can be pasted into either pane. Esc cancels a cut.
 
 Right-click > Properties (Alt+Enter) shows the name, location, type,
@@ -154,9 +154,9 @@ preview.
 
 Update
 ------
-FtpStar looks for a new version at start (Settings > Update). The
+FileStar looks for a new version at start (Settings > Update). The
 server address is enough (https://www.c64va.pro/); the installers are
-looked up in its downloads/FtpStar/ folder.
+looked up in its downloads/FileStar/ folder.
 
 Where the data is
 -----------------

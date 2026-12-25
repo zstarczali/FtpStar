@@ -8,7 +8,7 @@
 //! The Agon cannot list its SD card over YMODEM: the remote pane shows the
 //! files sent in this session. With the VDP's console mode (`VDU 23,0,254,1`
 //! or `SET Console 1` on the Agon, lost when the VDP resets) every byte sent is
-//! a key press and the eZ80's text comes back: FtpStar then types `cd`,
+//! a key press and the eZ80's text comes back: FileStar then types `cd`,
 //! `mkdir` and the receiver command itself, and shows the Agon's output.
 
 use crate::settings::{tr, Site};
@@ -212,8 +212,8 @@ impl Fail {
                 "The Agon did not start sending the file: ymodem -s did not start. If envenomator's ymodem (/bin/ymodem.bin) is not installed, untick \"Download with envenomator's ymodem\" in the site's settings: downloads then use sendhex.",
             ),
             Fail::NoSendhex => tr(
-                "A letöltéshez a sendhex program kell az Agonon, és az FtpStar nem tudta feltenni (ehhez a fogadó, pl. a recv kell a /bin mappában). Tedd az SD kártyát a gépbe, és az oldal beállításaiban a „Programok mentése az SD kártyára…” gombbal mentsd rá a programokat.",
-                "Downloading needs the sendhex program on the Agon, and FtpStar could not put it there (that needs the receiver, e.g. recv, in /bin). Put the SD card in the computer and save the programs on it with \"Save the programs to the SD card…\" in the site's settings.",
+                "A letöltéshez a sendhex program kell az Agonon, és a FileStar nem tudta feltenni (ehhez a fogadó, pl. a recv kell a /bin mappában). Tedd az SD kártyát a gépbe, és az oldal beállításaiban a „Programok mentése az SD kártyára…” gombbal mentsd rá a programokat.",
+                "Downloading needs the sendhex program on the Agon, and FileStar could not put it there (that needs the receiver, e.g. recv, in /bin). Put the SD card in the computer and save the programs on it with \"Save the programs to the SD card…\" in the site's settings.",
             ),
             Fail::Corrupt(m) => tr(&format!("A fájl nem jött át épen ({m}). Próbáld újra."), &format!("The file did not arrive intact ({m}). Try again.")),
             Fail::Running => running_message(),
@@ -631,7 +631,7 @@ impl Sender<'_> {
     /// the prompt, reads the name as key presses, then prints
     /// `#SENDHEX <size>`, the bytes in hex (32 a line), `#END <CRC-32>` (or
     /// `#ERR <message>`), and MOS prints its prompt again.
-    /// Also says whether it is FtpStar's own (it names the file before
+    /// Also says whether it is FileStar's own (it names the file before
     /// `#SENDHEX` and keeps the screen off meanwhile); an older one draws the
     /// hex lines on the Agon's screen, which is slow.
     pub fn sendhex(&mut self, path: &str, size: &mut dyn FnMut(u64), got: &mut dyn FnMut(u64)) -> Result<(Vec<u8>, bool), Fail> {
@@ -996,8 +996,8 @@ fn pick_port(site: &Site) -> Result<String, String> {
 
 fn busy_message(name: &str, who: &str) -> String {
     tr(
-        &format!("A soros portot ({name}) egy másik program használja{who}: zárd be (terminál, agon_bridge.py, másik küldő), és kapcsolódj újra. Az FtpStar nem nyitja meg, mert a megnyitás újraindíthatja az Agon VDP-jét."),
-        &format!("Another program holds the serial port ({name}){who}: close it (a terminal, agon_bridge.py, another sender) and connect again. FtpStar does not open it, because opening it may reset the Agon's VDP."),
+        &format!("A soros portot ({name}) egy másik program használja{who}: zárd be (terminál, agon_bridge.py, másik küldő), és kapcsolódj újra. A FileStar nem nyitja meg, mert a megnyitás újraindíthatja az Agon VDP-jét."),
+        &format!("Another program holds the serial port ({name}){who}: close it (a terminal, agon_bridge.py, another sender) and connect again. FileStar does not open it, because opening it may reset the Agon's VDP."),
     )
 }
 
@@ -1019,7 +1019,7 @@ pub fn lsof_holders(out: &str, own: u32) -> Vec<String> {
 }
 
 /// Who holds the port, if anyone: a program that opened it without locking
-/// it (pyserial does not) would otherwise share it with FtpStar.
+/// it (pyserial does not) would otherwise share it with FileStar.
 #[cfg(unix)]
 fn holders(name: &str) -> Vec<String> {
     for lsof in ["lsof", "/usr/sbin/lsof", "/usr/bin/lsof"] {
@@ -1068,7 +1068,7 @@ fn open_port(name: &str) -> Result<SerialLink, String> {
     Ok(link)
 }
 
-/// The line of a session whose port a newer session of this FtpStar took.
+/// The line of a session whose port a newer session of this FileStar took.
 struct Taken;
 
 impl Link for Taken {
@@ -1082,18 +1082,18 @@ impl Link for Taken {
 
 fn taken_message() -> String {
     tr(
-        "a soros portot egy másik FtpStar-fül vette át; kapcsolódj újra",
-        "another FtpStar tab took the serial port; connect again",
+        "a soros portot egy másik FileStar-fül vette át; kapcsolódj újra",
+        "another FileStar tab took the serial port; connect again",
     )
 }
 
 type Line = Arc<Mutex<Box<dyn Link>>>;
 
-/// The ports this FtpStar has open, by name. The port is opened exclusively,
+/// The ports this FileStar has open, by name. The port is opened exclusively,
 /// so a second session on it (another tab, a stale one) could not open it.
 static OPEN: Mutex<Vec<(String, Weak<Mutex<Box<dyn Link>>>)>> = Mutex::new(vec![]);
 
-/// Closes the port `name` if a session of this FtpStar still has it: the
+/// Closes the port `name` if a session of this FileStar still has it: the
 /// newer connection wins, the older session's operations then fail.
 fn take_over(name: &str) -> Result<(), String> {
     let old: Vec<Line> = {
@@ -1117,8 +1117,8 @@ fn take_over(name: &str) -> Result<(), String> {
                 Err(std::sync::TryLockError::WouldBlock) if Instant::now() < end => std::thread::sleep(Duration::from_millis(20)),
                 Err(std::sync::TryLockError::WouldBlock) => {
                     return Err(tr(
-                        &format!("A soros portot ({name}) egy másik FtpStar-fül használja, és éppen átvitel fut rajta. Várd meg, vagy bontsd azt a kapcsolatot."),
-                        &format!("Another FtpStar tab uses the serial port ({name}) and a transfer is running on it. Wait for it, or disconnect that tab."),
+                        &format!("A soros portot ({name}) egy másik FileStar-fül használja, és éppen átvitel fut rajta. Várd meg, vagy bontsd azt a kapcsolatot."),
+                        &format!("Another FileStar tab uses the serial port ({name}) and a transfer is running on it. Wait for it, or disconnect that tab."),
                     ));
                 }
             }
@@ -1146,14 +1146,14 @@ pub struct Config {
     pub home: String,
     /// "recv", "ymodem -r"…
     pub receiver: String,
-    /// the VDP's console mode is on: FtpStar types MOS commands and reads their answers
+    /// the VDP's console mode is on: FileStar types MOS commands and reads their answers
     pub console: bool,
     /// `ymodem -s` is installed: files can be downloaded
     pub ymodem_send: bool,
 }
 
 /// Whether a program (or a command typed in the Console window) runs on the
-/// Agon: until MOS prints its prompt again, FtpStar types nothing itself.
+/// Agon: until MOS prints its prompt again, FileStar types nothing itself.
 #[derive(Default)]
 struct Busy {
     running: AtomicBool,
@@ -1188,8 +1188,8 @@ impl Busy {
 
 fn running_message() -> String {
     tr(
-        "Program fut az Agonon (vagy még nem ért véget egy begépelt parancs), ezért az FtpStar most nem gépel parancsot: amit beírna, a program kapná meg. Lépj ki a programból (a Konzol ablakban az Escape sokszor elég), vagy indítsd újra az Agont (Konzol → Újraindítás).",
-        "A program is running on the Agon (or a typed command has not finished), so FtpStar types no command now: the program would get it. Quit the program (Escape in the Console window often does it), or reset the Agon (Console → Reset).",
+        "Program fut az Agonon (vagy még nem ért véget egy begépelt parancs), ezért a FileStar most nem gépel parancsot: amit beírna, a program kapná meg. Lépj ki a programból (a Konzol ablakban az Escape sokszor elég), vagy indítsd újra az Agont (Konzol → Újraindítás).",
+        "A program is running on the Agon (or a typed command has not finished), so FileStar types no command now: the program would get it. Quit the program (Escape in the Console window often does it), or reset the Agon (Console → Reset).",
     )
 }
 
@@ -1331,7 +1331,7 @@ impl Agon {
         let port = cfg.port.clone();
         let a = Self::with_link(Box::new(link), cfg, Arc::new(Log::new(app, session)));
         register(&port, &a.link);
-        a.log.push_text(&tr(&format!("[FtpStar] {port} megnyitva, 115200 8N1\n"), &format!("[FtpStar] {port} open, 115200 8N1\n")));
+        a.log.push_text(&tr(&format!("[FileStar] {port} megnyitva, 115200 8N1\n"), &format!("[FileStar] {port} open, 115200 8N1\n")));
         // no target folder: the root (not the folder MOS happens to be in,
         // which an earlier session may have left anywhere)
         let home = a.cfg().home;
@@ -1389,7 +1389,7 @@ impl Agon {
                         }
                     }
                     Err(e) => {
-                        log.push_text(&format!("\n[FtpStar] {e}\n"));
+                        log.push_text(&format!("\n[FileStar] {e}\n"));
                         break;
                     }
                 }
@@ -1406,7 +1406,7 @@ impl Agon {
     fn fail(&self, e: Fail) -> String {
         let m = e.message(&self.cfg().port, &self.cfg().receiver, self.cfg().console);
         if e != Fail::Cancelled {
-            self.log.push_text(&format!("\n[FtpStar] {m}\n"));
+            self.log.push_text(&format!("\n[FileStar] {m}\n"));
         }
         m
     }
@@ -1590,7 +1590,7 @@ impl Agon {
             let (data, current) = match get(remote.clone(), pp.clone()).await? {
                 Some(r) => r,
                 None => {
-                    // not installed: FtpStar puts its own in /bin (with the
+                    // not installed: FileStar puts its own in /bin (with the
                     // receiver) and tries again
                     self.update_sendhex(false).await.map_err(|e| format!("{}\n{e}", self.fail(Fail::NoSendhex)))?;
                     get(remote, pp).await?.ok_or_else(|| self.fail(Fail::NoSendhex))?
@@ -1599,7 +1599,7 @@ impl Agon {
             tokio::fs::write(local, data).await.map_err(|e| format!("{local}: {e}"))?;
             if !current && !self.sendhex_updated.swap(true, Ordering::Relaxed) {
                 if let Err(e) = self.update_sendhex(true).await {
-                    self.log.push_text(&format!("[FtpStar] sendhex: {e}\n"));
+                    self.log.push_text(&format!("[FileStar] sendhex: {e}\n"));
                 }
             }
             return Ok(());
@@ -1632,23 +1632,23 @@ impl Agon {
         tokio::fs::write(local, data).await.map_err(|e| format!("{local}: {e}"))
     }
 
-    /// Puts FtpStar's own sendhex in /bin over the cable (with the receiver):
+    /// Puts FileStar's own sendhex in /bin over the cable (with the receiver):
     /// the Agon's older one draws every hex line on its screen. Once a session;
     /// a failure only goes to the log.
     async fn update_sendhex(&self, old: bool) -> Result<(), String> {
         let p = Progress::new(None, String::new(), 0, Arc::new(AtomicBool::new(false)));
         let Some((_, bin)) = KIT.iter().find(|(n, _)| *n == "sendhex.bin") else { return Ok(()) };
         self.log.push_text(&if old {
-            tr("\n[FtpStar] az Agon sendhex programja régi (kiírja a képernyőre a fájlt): az FtpStar a sajátját teszi a /bin mappába\n", "\n[FtpStar] the Agon's sendhex is an old one (it prints the file on the screen): FtpStar puts its own in /bin\n")
+            tr("\n[FileStar] az Agon sendhex programja régi (kiírja a képernyőre a fájlt): a FileStar a sajátját teszi a /bin mappába\n", "\n[FileStar] the Agon's sendhex is an old one (it prints the file on the screen): FileStar puts its own in /bin\n")
         } else {
-            tr("\n[FtpStar] nincs sendhex az Agonon: az FtpStar a sajátját teszi a /bin mappába\n", "\n[FtpStar] the Agon has no sendhex: FtpStar puts its own in /bin\n")
+            tr("\n[FileStar] nincs sendhex az Agonon: a FileStar a sajátját teszi a /bin mappába\n", "\n[FileStar] the Agon has no sendhex: FileStar puts its own in /bin\n")
         });
         self.sendhex_updated.store(true, Ordering::Relaxed);
         self.mkdir("/bin").await?;
         self.send(vec![Outgoing { remote: "/bin/sendhex.bin".into(), data: bin.to_vec() }], p).await
     }
 
-    /// Puts FtpStar's Agon programs (recv.bin, sendhex.bin) in /bin over the
+    /// Puts FileStar's Agon programs (recv.bin, sendhex.bin) in /bin over the
     /// cable, with the receiver (console mode).
     pub async fn install_kit(&self) -> Result<(), String> {
         if !self.cfg().console {
@@ -1692,17 +1692,17 @@ impl Agon {
         self.with_line(Some(p.clone()), move |s| {
             if console {
                 s.cd(&base)?;
-                log.push_text(&format!("\n[FtpStar] {receiver}\n"));
+                log.push_text(&format!("\n[FileStar] {receiver}\n"));
                 s.type_line(&receiver, false)?;
             } else {
                 s.link.clear_input();
-                log.push_text(&tr(&format!("\n[FtpStar] várakozás a fogadóra ({receiver})…\n"), &format!("\n[FtpStar] waiting for the receiver ({receiver})…\n")));
+                log.push_text(&tr(&format!("\n[FileStar] várakozás a fogadóra ({receiver})…\n"), &format!("\n[FileStar] waiting for the receiver ({receiver})…\n")));
             }
             let mut add = |n: u64| {
                 let _ = pp.add(n);
             };
             s.send_batch(&files, &mut add)?;
-            log.push_text(&tr("\n[FtpStar] elküldve; az Agon most írja a fájlokat az SD kártyára\n", "\n[FtpStar] sent; the Agon now writes the files to the SD card\n"));
+            log.push_text(&tr("\n[FileStar] elküldve; az Agon most írja a fájlokat az SD kártyára\n", "\n[FileStar] sent; the Agon now writes the files to the SD card\n"));
             // the VDP has the files in its memory and hands them to the eZ80 now:
             // nothing may be typed meanwhile (it would be a byte of a file). In
             // console mode the receiver ends and MOS prints its prompt: done.
@@ -1774,7 +1774,7 @@ impl Agon {
     }
 
     /// Starts a program of the SD card (console mode): in its folder, with
-    /// `args`. Its output comes in the console text; FtpStar types nothing
+    /// `args`. Its output comes in the console text; FileStar types nothing
     /// else until MOS prints its prompt again.
     pub async fn run(&self, path: &str, args: &str) -> Result<(), String> {
         if !self.cfg().console {
@@ -1795,7 +1795,7 @@ impl Agon {
                     return Err(Fail::Mos(r.text()));
                 }
             }
-            log.push_text(&format!("\n[FtpStar] {line}\n"));
+            log.push_text(&format!("\n[FileStar] {line}\n"));
             busy.start();
             log.state(true);
             s.link.write(&keys(&line))?;
@@ -1832,7 +1832,7 @@ impl Agon {
         self.busy.running.store(false, Ordering::SeqCst);
         self.log.state(false);
         *self.opened.lock().unwrap() = Instant::now();
-        self.log.push_text(&tr("\n[FtpStar] az Agon újraindul…\n", "\n[FtpStar] the Agon restarts…\n"));
+        self.log.push_text(&tr("\n[FileStar] az Agon újraindul…\n", "\n[FileStar] the Agon restarts…\n"));
         if !self.cfg().console {
             return Ok(self.cfg().home.clone());
         }
@@ -1861,7 +1861,7 @@ impl Drop for Agon {
 
 // ───────────────────────────── SD card kit ─────────────────────────────
 
-/// The Agon programs FtpStar needs (from LZ80N-Agon's tools): put in /bin.
+/// The Agon programs FileStar needs (from LZ80N-Agon's tools): put in /bin.
 pub const KIT: &[(&str, &[u8])] = &[("recv.bin", include_bytes!("../agon/recv.bin")), ("sendhex.bin", include_bytes!("../agon/sendhex.bin"))];
 /// The line of autoexec.txt that switches console mode on at every start
 pub const CONSOLE_LINE: &str = "VDU 23 0 254 1";
@@ -1927,7 +1927,7 @@ pub mod tests {
 
     #[test]
     fn kit_written_once() {
-        let d = std::env::temp_dir().join(format!("ftpstar-kit-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("filestar-kit-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("AUTOEXEC.TXT"), "SET KEYBOARD 1\n").unwrap();
@@ -2332,7 +2332,7 @@ pub mod tests {
         register("/dev/test-agon", &line);
         take_over("/dev/test-agon").unwrap();
         let e = line.lock().unwrap().write(b"x").unwrap_err();
-        assert!(e.to_string().contains("FtpStar"), "{e}");
+        assert!(e.to_string().contains("FileStar"), "{e}");
         take_over("/dev/test-agon-other").unwrap();
     }
 
@@ -2356,7 +2356,7 @@ pub mod tests {
 
     #[test]
     fn port_holders() {
-        let out = "p4242\ncPython\np77\ncftpstar\n";
+        let out = "p4242\ncPython\np77\ncfilestar\n";
         assert_eq!(lsof_holders(out, 77), vec!["Python (PID 4242)".to_string()]);
         assert!(lsof_holders("", 1).is_empty());
         let m = busy_message("/dev/cu.usbserial-1", " (Python (PID 4242))");
@@ -2614,7 +2614,7 @@ pub mod tests {
         assert!(a.rename("/games/new/d.txt", "/games/new/e f.txt").await.unwrap_err().contains("e f.txt"));
 
         // download through ymodem -s
-        let dir = std::env::temp_dir().join(format!("ftpstar-agon-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("filestar-agon-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let local = dir.join("a.bin").display().to_string();
         let p = progress();
@@ -2647,7 +2647,7 @@ pub mod tests {
         fs.insert("/games/bad.bin".into(), Some(vec![1, 2, 3]));
         fs.insert("/autoexec.txt".into(), Some(vec![]));
         let (a, mos0) = console_agon_with(fs.clone(), false, false);
-        let dir = std::env::temp_dir().join(format!("ftpstar-agon3-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("filestar-agon3-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let local = dir.join("x").display().to_string();
 
@@ -2661,7 +2661,7 @@ pub mod tests {
         drop(b);
         mos.join().unwrap();
 
-        // not installed: FtpStar puts its own in /bin and gets the file
+        // not installed: FileStar puts its own in /bin and gets the file
         a.download("/games/e f.txt", &local, progress()).await.unwrap();
         assert_eq!(std::fs::read(&local).unwrap(), b"hi\r\n");
         a.close().await;
@@ -2691,7 +2691,7 @@ pub mod tests {
         drop(a);
         let (fs, typed) = mos.join().unwrap();
         assert!(typed.contains(&"(sendhex) /games/a.bin".to_string()), "{typed:?}");
-        // the fake one is old (no "sendhex: " line): FtpStar put its own in /bin, once
+        // the fake one is old (no "sendhex: " line): FileStar put its own in /bin, once
         assert_eq!(fs.get("/bin/sendhex.bin").cloned().flatten().as_deref(), Some(KIT[1].1));
         assert_eq!(typed.iter().filter(|l| *l == "recv").count(), 1, "{typed:?}");
     }
@@ -2703,7 +2703,7 @@ pub mod tests {
         fs.insert("/bin".into(), None);
         fs.insert("/bin/sendhex.bin".into(), Some(vec![0; 10]));
         let (a, mos) = console_agon_with(fs, false, true);
-        let local = std::env::temp_dir().join(format!("ftpstar-agon6-{}", std::process::id())).display().to_string();
+        let local = std::env::temp_dir().join(format!("filestar-agon6-{}", std::process::id())).display().to_string();
         // ymodem -s is not installed
         assert!(a.download("/autoexec.txt", &local, progress()).await.is_err());
         let mut site = Site { agon_console: true, agon_ymodem_send: false, ..Default::default() };
@@ -2754,7 +2754,7 @@ pub mod tests {
         let mut fs = Fs::new();
         fs.insert("/autoexec.txt".into(), Some(b"x".to_vec()));
         let (a, mos) = console_agon_with(fs, false, true);
-        let dir = std::env::temp_dir().join(format!("ftpstar-agon5-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("filestar-agon5-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let e = a.download("/autoexec.txt", &dir.join("x").display().to_string(), progress()).await.unwrap_err();
         assert!(e.contains("sendhex"), "{e}");
@@ -2840,7 +2840,7 @@ pub mod tests {
         fs.insert("/games".into(), None);
         fs.insert("/games/s.bin".into(), Some(vec![0x1A; 1024 + 200]));
         let (a, _mos) = console_agon(fs, true);
-        let dir = std::env::temp_dir().join(format!("ftpstar-agon2-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("filestar-agon2-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let local = dir.join("s.bin").display().to_string();
         a.download("/games/s.bin", &local, progress()).await.unwrap();

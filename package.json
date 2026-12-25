@@ -1,9 +1,9 @@
 {
-  "name": "ftpstar",
+  "name": "filestar",
   "version": "0.9.9",
   "private": true,
   "license": "MIT",
-  "description": "FtpStar - FTP, SFTP, SMB, S3, OneDrive and Google Drive client (Tauri 2 + Rust)",
+  "description": "FileStar - FTP, SFTP, SMB, S3, OneDrive and Google Drive client (Tauri 2 + Rust)",
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",

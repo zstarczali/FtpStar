@@ -460,7 +460,7 @@ mod tests {
 
     #[test]
     fn zip_and_tar() {
-        let dir = std::env::temp_dir().join(format!("ftpstar-arch-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("filestar-arch-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // zip
@@ -531,7 +531,7 @@ mod tests {
     #[test]
     fn lha() {
         use chrono::TimeZone;
-        let dir = std::env::temp_dir().join(format!("ftpstar-lha-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("filestar-lha-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("t.LHA");

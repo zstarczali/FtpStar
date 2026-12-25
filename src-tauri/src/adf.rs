@@ -127,7 +127,7 @@ impl Volume {
             ));
         }
         if v.flags > 5 || v.long(v.root, 12) != SLOTS as u32 {
-            return Err(tr("Ezt az AmigaDOS fájlrendszert (hosszú fájlnevek) az FtpStar nem ismeri.", "FtpStar does not know this AmigaDOS file system (long file names)."));
+            return Err(tr("Ezt az AmigaDOS fájlrendszert (hosszú fájlnevek) a FileStar nem ismeri.", "FileStar does not know this AmigaDOS file system (long file names)."));
         }
         Ok(v)
     }
@@ -238,8 +238,8 @@ impl Volume {
         }
         self.bitmap().ok_or_else(|| {
             tr(
-                "A lemez foglaltsági térképe érvénytelen, ezért az FtpStar nem ír rá. Tedd be az Amigába (vagy emulátorba) írhatóan: az AmigaDOS kijavítja.",
-                "The disk's block bitmap is not valid, so FtpStar does not write to it. Insert it write-enabled in the Amiga (or an emulator): AmigaDOS repairs it.",
+                "A lemez foglaltsági térképe érvénytelen, ezért a FileStar nem ír rá. Tedd be az Amigába (vagy emulátorba) írhatóan: az AmigaDOS kijavítja.",
+                "The disk's block bitmap is not valid, so FileStar does not write to it. Insert it write-enabled in the Amiga (or an emulator): AmigaDOS repairs it.",
             )
         })
     }

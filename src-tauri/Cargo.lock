@@ -1874,6 +1874,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "filestar"
+version = "0.9.9"
+dependencies = [
+ "amiga-ffs",
+ "amiga-rdb",
+ "arboard",
+ "base64 0.22.1",
+ "cc",
+ "chrono",
+ "delharc",
+ "disk-core",
+ "fatfs",
+ "flate2",
+ "fs-amiga",
+ "futures-util",
+ "getrandom 0.3.4",
+ "image",
+ "mdns-sd",
+ "reqwest 0.12.28",
+ "russh",
+ "russh-sftp",
+ "rust-s3",
+ "rustls-native-certs",
+ "serde",
+ "serde_json",
+ "serialport",
+ "sevenz-rust2",
+ "sha2 0.10.9",
+ "smb",
+ "smb-rpc",
+ "suppaftp",
+ "tar",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-window-state",
+ "tokio",
+ "urlencoding",
+ "webpki-roots",
+ "zip",
+]
+
+[[package]]
 name = "filetime"
 version = "0.2.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1982,50 +2026,6 @@ dependencies = [
  "byteorder",
  "disk-core",
  "tempfile",
-]
-
-[[package]]
-name = "ftpstar"
-version = "0.9.9"
-dependencies = [
- "amiga-ffs",
- "amiga-rdb",
- "arboard",
- "base64 0.22.1",
- "cc",
- "chrono",
- "delharc",
- "disk-core",
- "fatfs",
- "flate2",
- "fs-amiga",
- "futures-util",
- "getrandom 0.3.4",
- "image",
- "mdns-sd",
- "reqwest 0.12.28",
- "russh",
- "russh-sftp",
- "rust-s3",
- "rustls-native-certs",
- "serde",
- "serde_json",
- "serialport",
- "sevenz-rust2",
- "sha2 0.10.9",
- "smb",
- "smb-rpc",
- "suppaftp",
- "tar",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-single-instance",
- "tauri-plugin-window-state",
- "tokio",
- "urlencoding",
- "webpki-roots",
- "zip",
 ]
 
 [[package]]

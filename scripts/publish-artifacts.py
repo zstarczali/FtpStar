@@ -65,7 +65,7 @@ def safe_error(error):
 
 
 def remove_previous_installers(ftp, files, directory):
-    pattern = re.compile(r'^FtpStar[_-](\d+)\.(\d+)\.(\d+)[_-].*\.(?:exe|msi|dmg|deb|rpm|appimage)$', re.IGNORECASE)
+    pattern = re.compile(r'^FileStar[_-](\d+)\.(\d+)\.(\d+)[_-].*\.(?:exe|msi|dmg|deb|rpm|appimage)$', re.IGNORECASE)
     def version(name):
         match = pattern.fullmatch(name)
         return tuple(map(int, match.groups())) if match else None

@@ -1,13 +1,13 @@
 //! Google Drive ("My Drive") through the Drive v3 API.
 //!
-//! Sign-in is the OAuth loopback flow for installed apps, with PKCE: FtpStar
+//! Sign-in is the OAuth loopback flow for installed apps, with PKCE: FileStar
 //! opens Google's sign-in page in the browser, which hands the code back to a
 //! one-shot listener on 127.0.0.1. It needs the user's own OAuth client of type
 //! "Desktop app" (client id and secret), saved with the site with the refresh
 //! token it receives.
 //!
 //! Drive addresses files by id and lets a folder hold several items of one
-//! name; FtpStar shows paths, finds ids by listing each folder on the way (and
+//! name; FileStar shows paths, finds ids by listing each folder on the way (and
 //! remembers them), and takes the first item of a name. Google Docs, Sheets,
 //! Slides and Drawings have no file content: they are listed with the
 //! extension they are exported to (.docx, .xlsx, .pptx, .png) and downloaded as
@@ -53,7 +53,7 @@ fn client() -> reqwest::Client {
     reqwest::Client::builder()
         .connect_timeout(crate::settings::net_timeout())
         .read_timeout(crate::settings::net_timeout().max(Duration::from_secs(30)))
-        .user_agent(concat!("FtpStar/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("FileStar/", env!("CARGO_PKG_VERSION")))
         .build()
         .unwrap_or_default()
 }
@@ -113,8 +113,8 @@ fn query_of(request: &str) -> HashMap<String, String> {
 
 async fn reply(sock: &mut tokio::net::TcpStream, status: &str, text: &str) {
     let body = format!(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>FtpStar</title></head>\
-         <body style=\"font:16px system-ui,sans-serif;margin:3em;text-align:center\"><h2>FtpStar</h2><p>{text}</p></body></html>"
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>FileStar</title></head>\
+         <body style=\"font:16px system-ui,sans-serif;margin:3em;text-align:center\"><h2>FileStar</h2><p>{text}</p></body></html>"
     );
     let msg = format!("HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
     let _ = sock.write_all(msg.as_bytes()).await;
@@ -164,7 +164,7 @@ pub async fn sign_in(client_id: &str, client_secret: &str, open: impl FnOnce(&st
         }
         match q.get("code") {
             Some(c) => {
-                reply(&mut sock, "200 OK", "Signed in. You can close this tab and return to FtpStar.").await;
+                reply(&mut sock, "200 OK", "Signed in. You can close this tab and return to FileStar.").await;
                 break c.clone();
             }
             None => reply(&mut sock, "400 Bad Request", "").await,

@@ -1,6 +1,6 @@
 //! Amiga hard disk images checked against another implementation, amitools:
 //! XDFTOOL="python -m amitools.tools.xdftool" cargo test --test hdf_xdftool -- --ignored
-use ftpstar_lib::hdf::{create, local};
+use filestar_lib::hdf::{create, local};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -18,7 +18,7 @@ fn data() -> Vec<u8> {
 }
 
 fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("ftpstar-{name}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("filestar-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
     d
 }

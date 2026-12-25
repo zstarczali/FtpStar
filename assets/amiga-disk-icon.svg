@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- File icon of .adf: a 3.5" floppy with the FtpStar star on its label.
+  <!-- File icon of .adf: a 3.5" floppy with the FileStar star on its label.
        After a change run: python scripts/disk-icon.py -->
   <defs>
     <linearGradient id="shell" x1="0" y1="0" x2="0.5" y2="1">

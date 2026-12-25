@@ -252,7 +252,7 @@ async fn image_bytes(site: &Site, req: &Req) -> Result<Vec<u8>, String> {
         return tokio::fs::read(local).await.map_err(|e| format!("{local}: {e}"));
     }
     let remote = req.file.as_deref().ok_or("no file given")?;
-    let tmp = std::env::temp_dir().join(format!("ftpstar-ultimate-{}.img", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("filestar-ultimate-{}.img", std::process::id()));
     let tmp_s = tmp.to_string_lossy().into_owned();
     let (ftp, _) = crate::ftp::Ftp::open(site.clone(), site.password.clone()).await?;
     let p = crate::xfer::Progress::new(None, "ultimate".into(), 0, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));

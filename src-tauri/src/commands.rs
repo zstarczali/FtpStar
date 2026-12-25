@@ -253,7 +253,7 @@ pub async fn local_walk(path: String) -> Result<Vec<WalkItem>, String> {
 #[tauri::command]
 pub fn temp_dir() -> Result<String, String> {
     let n = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let p = std::env::temp_dir().join("FtpStar").join(format!("{n:x}"));
+    let p = std::env::temp_dir().join("FileStar").join(format!("{n:x}"));
     std::fs::create_dir_all(&p).map_err(|e| e.to_string())?;
     Ok(p.display().to_string())
 }
@@ -1006,11 +1006,11 @@ pub fn finish_splash(app: &AppHandle) {
 
 // ───────────────────────────── files opened from the system ─────────────────────────────
 
-/// Disk images given to FtpStar by the system (double-click, "Open with", the
+/// Disk images given to FileStar by the system (double-click, "Open with", the
 /// command line), waiting for the UI to take them.
 static OPEN_FILES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// The arguments that are disk images (.d64 / .d71 / .d81 / .adf / .hdf / .vhd) FtpStar can open.
+/// The arguments that are disk images (.d64 / .d71 / .d81 / .adf / .hdf / .vhd) FileStar can open.
 pub fn disk_images<I: IntoIterator<Item = String>>(args: I) -> Vec<String> {
     args.into_iter()
         .filter(|a| crate::diskimg::is_image(a))
@@ -1041,7 +1041,7 @@ pub fn take_open_files() -> Vec<String> {
     std::mem::take(&mut *OPEN_FILES.lock().unwrap())
 }
 
-/// Files another app (GitStar) asks FtpStar to upload: `ftpstar --upload <base folder> <file>...`.
+/// Files another app (GitStar) asks FileStar to upload: `filestar --upload <base folder> <file>...`.
 /// The UI asks where to; the paths under `base` keep their folders on the server.
 #[derive(Serialize, Clone)]
 pub struct UploadRequest {
@@ -1198,18 +1198,18 @@ mod upload_tests {
 
     #[test]
     fn upload_request_from_the_command_line() {
-        let dir = std::env::temp_dir().join(format!("ftpstar-up-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("filestar-up-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("www")).unwrap();
         let f = dir.join("www/index.html");
         std::fs::write(&f, "x").unwrap();
         let base = dir.display().to_string();
         let file = f.display().to_string();
         let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        let r = upload_request(args(&["ftpstar", "--upload", &base, &file, "/nope/missing.txt"])).unwrap();
+        let r = upload_request(args(&["filestar", "--upload", &base, &file, "/nope/missing.txt"])).unwrap();
         assert_eq!(r.base, base);
         assert_eq!(r.files, vec![file.clone()]);
-        assert!(upload_request(args(&["ftpstar", &file])).is_none());
-        assert!(upload_request(args(&["ftpstar", "--upload", &base])).is_none());
+        assert!(upload_request(args(&["filestar", &file])).is_none());
+        assert!(upload_request(args(&["filestar", "--upload", &base])).is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -1,4 +1,4 @@
-// FtpStar – PETSCII directory editor for Commodore disk images (D64 / D71 / D81).
+// FileStar – PETSCII directory editor for Commodore disk images (D64 / D71 / D81).
 //
 // The directory is shown the way LOAD"$",8 + LIST shows it on a C64, and the
 // file names (and the disk name / ID) can be drawn on it with PETSCII graphic

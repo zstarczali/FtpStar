@@ -1,4 +1,4 @@
-# Builds the FtpStar installers for every platform.
+# Builds the FileStar installers for every platform.
 # Runs ONLY when started by hand: GitHub → Actions → "Build installers" → Run workflow
 # (or: gh workflow run build.yml --ref <branch>). There is no push / PR trigger.
 #
@@ -83,7 +83,7 @@ jobs:
         if: matrix.target != 'aarch64-pc-windows-msvc' && matrix.target != 'x86_64-apple-darwin'
         shell: bash
         run: |
-          hm="$(ls "$PWD"/src-tauri/binaries/ftpstar-hdfmonkey-${{ matrix.target }}*)"
+          hm="$(ls "$PWD"/src-tauri/binaries/filestar-hdfmonkey-${{ matrix.target }}*)"
           mkdir -p "$RUNNER_TEMP/hm" && cd "$RUNNER_TEMP/hm"
           echo "hello next" > src.txt
           "$hm" create t.img 64M
@@ -97,7 +97,7 @@ jobs:
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
-          name: FtpStar-${{ matrix.target }}
+          name: FileStar-${{ matrix.target }}
           if-no-files-found: error
           path: |
             src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
@@ -110,7 +110,7 @@ jobs:
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         uses: actions/upload-artifact@v4
         with:
-          name: FtpStar-installation-guide
+          name: FileStar-installation-guide
           if-no-files-found: error
           path: |
             readme.txt

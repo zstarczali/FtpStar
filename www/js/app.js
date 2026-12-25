@@ -1,4 +1,4 @@
-// FtpStar – two-pane FTP / SFTP / SMB / S3 / OneDrive / Google Drive client.
+// FileStar – two-pane FTP / SFTP / SMB / S3 / OneDrive / Google Drive client.
 // Every tab is one connection: local files on the left, remote on the right.
 
 import { t, setLang, getLang } from './i18n.js';
@@ -24,7 +24,7 @@ const S = {
   info: { version: '' },
   donationVisible: false,
   update: null,
-  /** FtpStar's own clipboard: {cut, side, tabId, session, dir, items, names} */
+  /** FileStar's own clipboard: {cut, side, tabId, session, dir, items, names} */
   clip: null,
 };
 
@@ -375,12 +375,12 @@ async function connectTab(tab, accept = null, password = null) {
     if (s.startsWith('HOSTKEY_UNKNOWN:')) {
       const fp = s.slice('HOSTKEY_UNKNOWN:'.length);
       const ok = await confirmDlg(t('Ismeretlen szerver'),
-        t('Először kapcsolódsz ehhez a szerverhez: {0}\n\nA szerver kulcsának ujjlenyomata:\n{1}\n\nHa ez megegyezik a szerver valódi kulcsával, fogadd el. Az FtpStar megjegyzi, és legközelebb nem kérdez.', `${tab.site.host}:${tab.site.port || 22}`, fp),
+        t('Először kapcsolódsz ehhez a szerverhez: {0}\n\nA szerver kulcsának ujjlenyomata:\n{1}\n\nHa ez megegyezik a szerver valódi kulcsával, fogadd el. A FileStar megjegyzi, és legközelebb nem kérdez.', `${tab.site.host}:${tab.site.port || 22}`, fp),
         t('Elfogadás és kapcsolódás'));
       if (ok) return connectTab(tab, fp, password);
     } else if (s.startsWith('HOSTKEY_CHANGED:')) {
       await modal({ title: t('FIGYELEM: megváltozott a szerver kulcsa!'), body: h('div.desc',
-        t('A(z) {0} szerver kulcsa nem egyezik az elmentettel.\nÚj ujjlenyomat: {1}\n\nEz lehet szándékos (újratelepített szerver), de jelenthet lehallgatási kísérletet is. Az FtpStar nem kapcsolódik. Ha biztos vagy benne, hogy a változás rendben van, töröld a szervert a known_hosts.json-ból a beállítások mappájában.', tab.site.host, s.slice(16))),
+        t('A(z) {0} szerver kulcsa nem egyezik az elmentettel.\nÚj ujjlenyomat: {1}\n\nEz lehet szándékos (újratelepített szerver), de jelenthet lehallgatási kísérletet is. A FileStar nem kapcsolódik. Ha biztos vagy benne, hogy a változás rendben van, töröld a szervert a known_hosts.json-ból a beállítások mappájában.', tab.site.host, s.slice(16))),
         buttons: [{ label: 'OK', value: true, primary: true }] });
     } else if (tab.site.protocol === 'smb' && (s === 'AUTH_FAILED' || /0xc000006e|0xc0000072|0xc0000022/i.test(s)) && !s.includes('share')) {
       // a refused guest or a wrong password: ask for the login and try again
@@ -527,7 +527,7 @@ function renderAll() {
   renderQueue();
   renderStatus();
   const tab = cur();
-  document.title = tab ? `FtpStar — ${tab.site.name || tab.site.host}` : 'FtpStar';
+  document.title = tab ? `FileStar — ${tab.site.name || tab.site.host}` : 'FileStar';
 }
 
 function statusDot(tab) {
@@ -609,7 +609,7 @@ function renderToolbar() {
     tb('edit', t('Szerkesztés'), () => editRemote(tab), { disabled: !on || (isAgon(tab) && !agonCanDownload(tab)) || tab.focus !== 'remote' || fp.sel.size !== 1 || [...fp.entries].find((e) => fp.sel.has(e.name))?.dir, title: t('Távoli fájl megnyitása szerkesztésre; mentéskor automatikusan visszatöltődik') }),
     dirSide(tab) || tab?.site.protocol === 'cbm' ? tb('disk', t('Könyvtár'), () => editDir(tab), { disabled: !dirSide(tab), title: t('A lemez könyvtárának szerkesztése PETSCII-szerkesztővel: sorrend, nevek, típusok, „direktori art”') }) : null,
     h('div.tb-spacer'),
-    ...(S.donationVisible ? [h('span.tb-donate', tb('coffee', t('Vegyél nekem egy kávét'), () => openDonate(), { title: t('Az FtpStar ingyenes. Ha hasznos neked, egy kis adománnyal támogathatod a fejlesztést.') }))] : []),
+    ...(S.donationVisible ? [h('span.tb-donate', tb('coffee', t('Vegyél nekem egy kávét'), () => openDonate(), { title: t('A FileStar ingyenes. Ha hasznos neked, egy kis adománnyal támogathatod a fejlesztést.') }))] : []),
     tb('queue', t('Átvitelek'), () => { S.queueOpen = !S.queueOpen; uiSet('fs.queueOpen', S.queueOpen ? '1' : '0'); renderQueue(); renderXferStatus(); }, { badge: active || null, cls: S.queueOpen ? '.on' : '' }),
     tb(document.documentElement.dataset.theme === 'light' ? 'moon' : 'sun', t('Téma'), toggleTheme),
     tb('settings', t('Beállítások'), settingsDlg),
@@ -638,7 +638,7 @@ function renderMain() {
 function welcome() {
   const recent = S.sites.slice(0, 12);
   return h('div.welcome', h('div.welcome-box',
-    h('h1', h('img', { src: 'img/icon.svg', alt: '' }), 'FtpStar'),
+    h('h1', h('img', { src: 'img/icon.svg', alt: '' }), 'FileStar'),
     h('div.lead', t('FTP, FTPS, SFTP, Amazon S3 és OneDrive kliens két panellel, átviteli sorral.')),
     h('div.actions',
       h('button.btn.primary', { on: { click: () => siteManager() } }, icon('server'), t('Oldalkezelő')),
@@ -1070,7 +1070,7 @@ async function openImageTab(path, { edit = false } = {}) {
 
 // ───────────────────────── uploads from GitStar ─────────────────────────
 
-/** Files handed over by another app (GitStar: `ftpstar --upload <repo> <files…>`). */
+/** Files handed over by another app (GitStar: `filestar --upload <repo> <files…>`). */
 async function takeUploads() {
   let reqs = [];
   try { reqs = await invoke('take_uploads'); } catch {}
@@ -2001,7 +2001,7 @@ async function agonConsoleDlg(tab) {
       if (tab.session === session) listPane(tab, 'remote');
     } catch (er) { toast(friendly(er), 'err', 12000); } finally { kitBtn.disabled = false; }
   };
-  const kitBtn = h('button.btn', { type: 'button', disabled: !on || null, title: t('Az FtpStar Agon-programjai (recv.bin, sendhex.bin) a /bin mappába, az USB-kábelen át'), on: { click: install } }, icon('upload'), t('recv és sendhex feltöltése'));
+  const kitBtn = h('button.btn', { type: 'button', disabled: !on || null, title: t('A FileStar Agon-programjai (recv.bin, sendhex.bin) a /bin mappába, az USB-kábelen át'), on: { click: install } }, icon('upload'), t('recv és sendhex feltöltése'));
   await modal({
     title: t('Agon konzol – {0}', tab.site.name || 'Agon'),
     wide: true,
@@ -2762,7 +2762,7 @@ async function editRemote(tab) {
     const st = await invoke('local_stat', { path: local });
     S.watches.push({ id: uid(), tabId: tab.id, local, remote, name: e.name, mtime: st.mtime, size: st.size });
     await invoke('open_path', { path: local });
-    toast(t('{0} megnyitva. Mentéskor az FtpStar automatikusan visszatölti a szerverre.', e.name), 'ok', 6000);
+    toast(t('{0} megnyitva. Mentéskor a FileStar automatikusan visszatölti a szerverre.', e.name), 'ok', 6000);
     renderStatus();
   } catch (er) { toast(friendly(er), 'err'); }
 }
@@ -3022,7 +3022,7 @@ async function siteManager(selectId = null, mode = null) {
         field(t('Fogadó program az Agonon'), inp(s, 'agon_receiver', { placeholder: 'recv', list: 'agon-receivers' }),
           t('recv (a fájlokat az aktuális mappába írja), vagy envenomator ymodem programja: ymodem -r')),
       ), h('datalist#agon-receivers', h('option', { value: 'recv' }), h('option', { value: 'ymodem -r' })),
-      chk(s, 'agon_console', t('Konzol mód: mappanézet a MOS parancsaival (dir -l, cd, mkdir, delete, rename); a fogadót is az FtpStar indítja')),
+      chk(s, 'agon_console', t('Konzol mód: mappanézet a MOS parancsaival (dir -l, cd, mkdir, delete, rename); a fogadót is a FileStar indítja')),
       chk(s, 'agon_ymodem_send', t('Letöltés envenomator ymodem programjával (/bin/ymodem.bin, ymodem -s) a sendhex helyett')));
       const kitAuto = h('input', { type: 'checkbox', checked: true });
       const saveKit = async () => {
@@ -3043,7 +3043,7 @@ async function siteManager(selectId = null, mode = null) {
           h('li', t('Kapcsold be a konzol módot az Agon parancssorán: VDU 23 0 254 1 (MOS 3-on: SET Console 1). A VDP újraindulásakor kikapcsol, ezért érdemes az autoexec.txt-be is beírni (a fenti gomb megteszi).')),
           h('li', t('Itt válaszd ki a portot (üresen az egyetlen CH340 port), a fogadó legyen recv, és pipáld be a „Konzol mód” lehetőséget.')),
           h('li', t('Kapcsolódj, amikor az Agon a parancssornál vár (nem fut rajta program). A jobb oldali panel az SD kártya mappáit mutatja; a fájlokat húzd át, a Konzol gomb az Agon szövegét mutatja.')))));
-      rows.push(h('div.note', icon('info'), t('Konzol mód nélkül az Agon csak fogad: indítsd el a fogadót a célmappában, mielőtt küldesz. A port megnyitása újraindíthatja a VDP-t, ezért az FtpStar a kapcsolat végéig nyitva tartja, és nem nyitja meg, ha más program használja. A köteg a VDP memóriájába fér (néhány MB). Szóközt tartalmazó név nem adható át a MOS parancsainak.')));
+      rows.push(h('div.note', icon('info'), t('Konzol mód nélkül az Agon csak fogad: indítsd el a fogadót a célmappában, mielőtt küldesz. A port megnyitása újraindíthatja a VDP-t, ezért a FileStar a kapcsolat végéig nyitva tartja, és nem nyitja meg, ha más program használja. A köteg a VDP memóriájába fér (néhány MB). Szóközt tartalmazó név nem adható át a MOS parancsainak.')));
     }
     const browseRight = async () => {
       try { const d = await invoke('plugin:dialog|open', { options: { directory: true, multiple: false, title: t('Jobb oldali kezdőmappa') } }); if (d) { s.remote_dir = Array.isArray(d) ? d[0] : d; drawForm(); } } catch (e) { toast(e, 'err'); }
@@ -3103,7 +3103,7 @@ async function smbBrowse() {
     let found = [];
     try { found = await invoke('smb_discover'); } catch (e) { status.textContent = friendly(e); return; }
     status.textContent = found.length ? t('{0} szerver található. Válassz egyet:', found.length)
-      : t('Nem található SMB szerver. Lehet, hogy a gép nem hirdeti magát (a Windowson a hálózati felderítés legyen bekapcsolva), vagy az FtpStar nem kapott engedélyt a helyi hálózathoz (macOS: Rendszerbeállítások → Adatvédelem és biztonság → Helyi hálózat). A cím kézzel is megadható.');
+      : t('Nem található SMB szerver. Lehet, hogy a gép nem hirdeti magát (a Windowson a hálózati felderítés legyen bekapcsolva), vagy a FileStar nem kapott engedélyt a helyi hálózathoz (macOS: Rendszerbeállítások → Adatvédelem és biztonság → Helyi hálózat). A cím kézzel is megadható.');
     list.replaceChildren(...found.map((f) => h('button.smb-item', { type: 'button', on: { click: () => { pick = f; [...document.querySelectorAll('.overlay')].pop()?.querySelector('.modal-x')?.click(); } } },
       icon(f.via === 'windows' ? 'server' : 'folder'),
       h('span.n', f.name),
@@ -3126,7 +3126,7 @@ async function googleSignIn(clientId, clientSecret) {
   const wait = modal({
     title: t('Bejelentkezés: Google Drive'),
     body: h('div.od-device',
-      h('p', t('A böngészőben megnyílt a Google bejelentkezési oldala. Jelentkezz be, és engedélyezd a hozzáférést; utána az FtpStar magától folytatja.')),
+      h('p', t('A böngészőben megnyílt a Google bejelentkezési oldala. Jelentkezz be, és engedélyezd a hozzáférést; utána a FileStar magától folytatja.')),
       h('div.od-wait', icon('refresh', 'spin'), t('Várakozás a bejelentkezésre…'))),
     buttons: [{ label: t('Mégse'), value: null }],
   }).then(() => { if (!done) invoke('gdrive_sign_in_cancel').catch(() => {}); });
@@ -3233,11 +3233,11 @@ async function settingsDlg(startTab) {
   const cliPath = h('input.inp', { value: s.claude_cli_path || '', placeholder: t('üres = megkeresi (PATH, ~/.local/bin, Homebrew, npm)'), spellcheck: 'false' });
   const cliField = h('label.field.full', h('span', t('Claude CLI útvonala')), cliPath,
     h('span.note', t('A telepített Claude Code CLI-t (claude) futtatja a saját bejelentkezéseddel, így itt nem kell API kulcs. Bejelentkezés: futtasd egyszer a „claude” parancsot egy terminálban.')));
-  const keyField = h('label.field.full', h('span', t('Anthropic API kulcs')), key, h('span.note', t('A kulcs az FtpStar beállításfájljában tárolódik ezen a gépen. Kulcs: console.anthropic.com')));
+  const keyField = h('label.field.full', h('span', t('Anthropic API kulcs')), key, h('span.note', t('A kulcs a FileStar beállításfájljában tárolódik ezen a gépen. Kulcs: console.anthropic.com')));
   const claudeBox = h('div.settings-sub.full', keyField, cliField,
     h('label.field', h('span', t('Modell')), modelSel, customModel, h('span.note', t('Alapértelmezés: claude-opus-5-5. Gyorsabb/olcsóbb: claude-haiku-5-5.'))));
   const dsBox = h('div.settings-sub.full',
-    h('label.field.full', h('span', t('DeepSeek API kulcs')), dsKey, h('span.note', t('A kulcs az FtpStar beállításfájljában tárolódik ezen a gépen. Kulcs: platform.deepseek.com'))),
+    h('label.field.full', h('span', t('DeepSeek API kulcs')), dsKey, h('span.note', t('A kulcs a FileStar beállításfájljában tárolódik ezen a gépen. Kulcs: platform.deepseek.com'))),
     h('label.field', h('span', t('Modell')), dsModelSel, dsCustom, h('span.note', t('Alapértelmezés: deepseek-flash. Erősebb: deepseek-v4-pro.'))));
   const syncProvider = () => {
     const ds = providerSel.value === 'deepseek', cli = providerSel.value === 'claude-cli';
@@ -3317,7 +3317,7 @@ async function settingsDlg(startTab) {
   aiEnabled.addEventListener('change', syncAi);
   syncAi();
 
-  const hdfPath = h('input.inp', { value: s.hdfmonkey || '', placeholder: t('üres = az FtpStarral telepített'), spellcheck: 'false' });
+  const hdfPath = h('input.inp', { value: s.hdfmonkey || '', placeholder: t('üres = a FileStarral telepített'), spellcheck: 'false' });
   const browseHdf = async () => {
     try { const p = await invoke('plugin:dialog|open', { options: { multiple: false, title: t('hdfmonkey program') } }); if (p) hdfPath.value = Array.isArray(p) ? p[0] : p; } catch (e) { toast(e, 'err'); }
   };
@@ -3339,13 +3339,13 @@ async function settingsDlg(startTab) {
       fld('zoom', t('Nagyítás'), sel(ZOOMS.map((z) => [String(z), Math.round(z * 100) + '%']), String(ZOOMS.includes(s.zoom) ? s.zoom : 1)), t('Gyorsan: Ctrl + / Ctrl − / Ctrl 0, vagy Ctrl + egérgörgő.')))],
     ['ai', 'AI', h('div.settings-grid',
       h('label.chk.full.ai-switch', aiEnabled, h('b', t('AI funkciók bekapcsolása'))),
-      h('div.note.full', t('Kikapcsolva az FtpStar semmilyen AI szolgáltatóhoz nem fordul, és az AI gomb sem látszik.')),
+      h('div.note.full', t('Kikapcsolva a FileStar semmilyen AI szolgáltatóhoz nem fordul, és az AI gomb sem látszik.')),
       aiBox)],
     ['update', t('Frissítések'), h('div.settings-grid',
       h('label.chk.full', updCheck, t('Új verzió keresése induláskor')),
       h('label.field.full', h('span', t('Frissítési szerver')), h('div', { style: { display: 'flex', gap: '6px' } }, updServer,
         h('button.btn', { type: 'button', on: { click: () => saveUpdServer() } }, t('Keresés most'))),
-        h('span.note', t('Elég a szerver címe (pl. https://www.c64va.pro/), az FtpStar a downloads/FtpStar/ mappában keresi a telepítőket. Más mappához add meg a teljes címét. Üres = alapértelmezett.'))))],
+        h('span.note', t('Elég a szerver címe (pl. https://www.c64va.pro/), a FileStar a downloads/FileStar/ mappában keresi a telepítőket. Más mappához add meg a teljes címét. Üres = alapértelmezett.'))))],
   ];
   const tabBtns = tabs.map(([id, label]) => h('button.stab', { type: 'button', 'data-label': label, on: { click: () => show(id) } }, label));
   const panes = h('div.settings-panes', ...tabs.map((x) => x[2]));
@@ -3392,7 +3392,7 @@ async function aboutDlg() {
   await modal({
     title: t('Névjegy'),
     body: h('div.about',
-      h('div.about-hero', h('div.about-logo', h('img', { src: 'img/icon.svg', alt: '' })), h('div.about-name', 'FtpStar'), h('div.about-ver', 'v' + S.info.version),
+      h('div.about-hero', h('div.about-logo', h('img', { src: 'img/icon.svg', alt: '' })), h('div.about-name', 'FileStar'), h('div.about-ver', 'v' + S.info.version),
       h('div.about-tag', t('FTP, FTPS, SFTP, SMB, Amazon S3 (és kompatibilis), Microsoft OneDrive és Google Drive kliens két panellel, átviteli sorral, mappa-összevetéssel, távoli szerkesztéssel és képek bélyegképeivel.'))),
     h('div.about-feats', [
       ['server', 'FTP / FTPS'], ['lock', 'SFTP'], ['bucket', 'Amazon S3'], ['drive', 'OneDrive'], ['cloud', 'Google Drive'], ['folder', 'SMB / Samba'],
@@ -3405,7 +3405,7 @@ async function aboutDlg() {
     ].map(([k, v]) => [h('span.k', k), h('span.v', { title: v }, v)]),
       h('span.k', t('Weboldal')), h('span.v', h('a.about-link', { title: SITE_URL, on: { click: () => invoke('open_url', { url: SITE_URL }).catch((e) => toast(String(e), 'err')) } }, SITE_URL.replace(/^https:\/\//, '')))),
     h('div.about-foot', t('Rust + Tauri 2. A GitStar testvérprogramja.')),
-    h('div.about-free', t('Az FtpStar ingyenes, MIT-licencű. Ha hasznos neked, egy kis adománnyal támogathatod a fejlesztést. Köszönöm!')),
+    h('div.about-free', t('A FileStar ingyenes, MIT-licencű. Ha hasznos neked, egy kis adománnyal támogathatod a fejlesztést. Köszönöm!')),
     h('div.about-copy', '© 2026 Zsolt Tarczali')),
     buttons: [{ label: t('Vegyél nekem egy kávét'), value: 'donate' }, { label: t('Frissítések keresése'), value: 'update' },
       { label: t('Beállítások mappája'), value: 'folder' }, { label: t('Bezárás'), value: true, primary: true }],
@@ -3418,7 +3418,7 @@ async function aboutDlg() {
 
 // ── donation (same as GitStar: the button appears after 10 minutes of use) ──
 const DONATE_URL = 'https://www.c64va.pro/register/donate.php';
-const SITE_URL = 'https://www.c64va.pro/ftpstar.html';
+const SITE_URL = 'https://www.c64va.pro/filestar.html';
 function startDonationTimer() {
   let remaining = 10 * 60 * 1000;
   let started = null;
@@ -3450,7 +3450,7 @@ function openDonate() {
 
 // ── self-update (same flow as GitStar) ──
 // The newest installer is looked up in the download folder (Settings → Update);
-// "Install now" downloads it with a progress bar, starts it and FtpStar restarts.
+// "Install now" downloads it with a progress bar, starts it and FileStar restarts.
 
 let updBusy = false;
 
@@ -3506,7 +3506,7 @@ function updateShowAvailable() {
   const u = S.update;
   if (!u?.updateAvailable) return;
   updateShow({ title: t('Új verzió érhető el'),
-    msg: t('Elérhető az FtpStar {0} (most: {1}). Letöltöm és telepítem? Az FtpStar a telepítés után újraindul.', u.latestVersion, u.currentVersion),
+    msg: t('Elérhető a FileStar {0} (most: {1}). Letöltöm és telepítem? A FileStar a telepítés után újraindul.', u.latestVersion, u.currentVersion),
     install: true, skip: true, closeLabel: t('Később') });
   updateProgress(null);
 }
@@ -3526,7 +3526,7 @@ async function checkForAppUpdate({ silent = false } = {}) {
   S.update = info;
   renderStatus();
   if (!info?.supported) { if (!silent) updateShow({ title: t('Frissítések keresése'), msg: t('Ezen a platformon nincs automatikus frissítés.') }); return; }
-  if (!info.updateAvailable) { if (!silent) updateShow({ title: t('Frissítések keresése'), msg: t('Az FtpStar naprakész (v{0}).', info.currentVersion) }); return; }
+  if (!info.updateAvailable) { if (!silent) updateShow({ title: t('Frissítések keresése'), msg: t('A FileStar naprakész (v{0}).', info.currentVersion) }); return; }
   if (silent && (S.settings.update_skip === info.latestVersion || document.querySelector('.overlay'))) return;
   updateShowAvailable();
 }
@@ -3541,7 +3541,7 @@ async function installUpdate() {
   els.install.style.display = 'none';
   els.skip.style.display = 'none';
   els.close.disabled = true;
-  els.msg.textContent = t('Az FtpStar {0} letöltése…', u.latestVersion);
+  els.msg.textContent = t('A FileStar {0} letöltése…', u.latestVersion);
   updateProgress(-1);
   let unlisten = null;
   try {
@@ -3553,10 +3553,10 @@ async function installUpdate() {
     const res = await invoke('download_and_install_update', { version: u.latestVersion });
     updateProgress(100);
     if (res.restarting) {
-      els.msg.textContent = t('A telepítő elindult, az FtpStar most bezárul és újraindul.');
+      els.msg.textContent = t('A telepítő elindult, a FileStar most bezárul és újraindul.');
     } else {
       updBusy = false;
-      updateShow({ title: t('Új verzió érhető el'), msg: t('A telepítő megnyílt ({0}). Fejezd be a telepítést, majd indítsd újra az FtpStart.', res.path) });
+      updateShow({ title: t('Új verzió érhető el'), msg: t('A telepítő megnyílt ({0}). Fejezd be a telepítést, majd indítsd újra a FileStart.', res.path) });
     }
   } catch (e) {
     updBusy = false;
@@ -3621,4 +3621,4 @@ async function init() {
   if (S.settings.update_check !== false) setTimeout(() => checkForAppUpdate({ silent: true }), 4000);
 }
 
-init().catch((e) => { document.body.textContent = 'FtpStar: ' + e; invoke('ui_ready').catch(() => {}); });
+init().catch((e) => { document.body.textContent = 'FileStar: ' + e; invoke('ui_ready').catch(() => {}); });

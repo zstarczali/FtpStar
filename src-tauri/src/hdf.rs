@@ -194,8 +194,8 @@ fn change_error(e: amiga_ffs::MutateError<io::Error>) -> String {
     match e {
         M::Alloc(AllocError::VolumeFull { .. }) => tr("A partíció megtelt.", "The partition is full."),
         M::Alloc(AllocError::BitmapInvalid) => tr(
-            "A partíció foglaltsági térképe érvénytelen, ezért az FtpStar nem ír rá. Indítsd el vele az Amigát (vagy emulátort): az AmigaDOS kijavítja.",
-            "The partition's block bitmap is not valid, so FtpStar does not write to it. Start the Amiga (or an emulator) with it: AmigaDOS repairs it.",
+            "A partíció foglaltsági térképe érvénytelen, ezért a FileStar nem ír rá. Indítsd el vele az Amigát (vagy emulátort): az AmigaDOS kijavítja.",
+            "The partition's block bitmap is not valid, so FileStar does not write to it. Start the Amiga (or an emulator) with it: AmigaDOS repairs it.",
         ),
         M::LinkedTo { .. } => tr("Hard link tartozik hozzá, itt nem törölhető.", "It has a hard link, it cannot be deleted here."),
         e => bad(e),
@@ -714,7 +714,7 @@ mod tests {
     }
 
     fn temp(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("ftpstar-hdf-{}-{name}.hdf", std::process::id()));
+        let p = std::env::temp_dir().join(format!("filestar-hdf-{}-{name}.hdf", std::process::id()));
         let _ = std::fs::remove_file(&p);
         p
     }

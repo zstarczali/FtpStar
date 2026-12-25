@@ -1,17 +1,17 @@
 //! A round trip against a real SMB server, ignored by default. Set
-//! FTPSTAR_SMB_HOST, FTPSTAR_SMB_PORT (optional),
-//! FTPSTAR_SMB_SHARE, FTPSTAR_SMB_USER and FTPSTAR_SMB_PASS, then
+//! FILESTAR_SMB_HOST, FILESTAR_SMB_PORT (optional),
+//! FILESTAR_SMB_SHARE, FILESTAR_SMB_USER and FILESTAR_SMB_PASS, then
 //! `cargo test --test smb_live -- --ignored`.
 //!
 //! A throwaway Samba server: `docker run -d -p 1445:445 dperson/samba
 //! -u "test;test" -s "share;/share;yes;no;no;test"`, then
-//! FTPSTAR_SMB_HOST=127.0.0.1 FTPSTAR_SMB_PORT=1445 FTPSTAR_SMB_SHARE=share
-//! FTPSTAR_SMB_USER=test FTPSTAR_SMB_PASS=test.
+//! FILESTAR_SMB_HOST=127.0.0.1 FILESTAR_SMB_PORT=1445 FILESTAR_SMB_SHARE=share
+//! FILESTAR_SMB_USER=test FILESTAR_SMB_PASS=test.
 
-use ftpstar_lib::conn::Conn;
-use ftpstar_lib::settings::Site;
-use ftpstar_lib::smb::Smb;
-use ftpstar_lib::xfer::Progress;
+use filestar_lib::conn::Conn;
+use filestar_lib::settings::Site;
+use filestar_lib::smb::Smb;
+use filestar_lib::xfer::Progress;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -22,27 +22,27 @@ fn env(k: &str) -> String {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore]
 async fn smb_round_trip() {
-    let share = env("FTPSTAR_SMB_SHARE");
+    let share = env("FILESTAR_SMB_SHARE");
     let site = Site {
         protocol: "smb".into(),
-        host: env("FTPSTAR_SMB_HOST"),
-        port: env("FTPSTAR_SMB_PORT").parse().unwrap_or(0),
-        user: env("FTPSTAR_SMB_USER"),
+        host: env("FILESTAR_SMB_HOST"),
+        port: env("FILESTAR_SMB_PORT").parse().unwrap_or(0),
+        user: env("FILESTAR_SMB_USER"),
         ..Default::default()
     };
-    let (smb, home) = Smb::open(&site, &env("FTPSTAR_SMB_PASS")).await.expect("open");
+    let (smb, home) = Smb::open(&site, &env("FILESTAR_SMB_PASS")).await.expect("open");
     assert_eq!(home, "/");
     let conn = Conn::Smb(smb);
     let shares = conn.list("/").await.expect("list shares");
     assert!(shares.iter().any(|e| e.name.eq_ignore_ascii_case(&share) && e.dir), "{share} in {shares:?}");
 
-    let base = format!("/{share}/ftpstar-test-{}", std::process::id());
+    let base = format!("/{share}/filestar-test-{}", std::process::id());
     conn.mkdir(&base).await.expect("mkdir");
     conn.mkdir(&format!("{base}/sub")).await.expect("mkdir sub");
 
     // 3 MiB + a bit: several blocks
     let data: Vec<u8> = (0..3 * 1024 * 1024 + 123).map(|i| (i * 7 % 251) as u8).collect();
-    let tmp = std::env::temp_dir().join(format!("ftpstar-smb-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("filestar-smb-{}", std::process::id()));
     std::fs::write(&tmp, &data).unwrap();
     let p = || Progress::new(None, "t".into(), 0, Arc::new(AtomicBool::new(false)));
     conn.upload(&tmp.display().to_string(), &format!("{base}/sub/a.bin"), p()).await.expect("upload");
@@ -55,7 +55,7 @@ async fn smb_round_trip() {
     assert_eq!(a.size, data.len() as u64);
     assert!(a.mtime.unwrap_or(0) > 1_600_000_000, "mtime {:?}", a.mtime);
 
-    let back = std::env::temp_dir().join(format!("ftpstar-smb-back-{}", std::process::id()));
+    let back = std::env::temp_dir().join(format!("filestar-smb-back-{}", std::process::id()));
     let pr = p();
     conn.download(&format!("{base}/sub/a.bin"), &back.display().to_string(), pr.clone()).await.expect("download");
     assert_eq!(std::fs::read(&back).unwrap(), data);
@@ -75,23 +75,23 @@ async fn smb_round_trip() {
 }
 
 /// Lists the shares and the root of one, without writing anything:
-/// `FTPSTAR_SMB_HOST=… [FTPSTAR_SMB_USER=… FTPSTAR_SMB_PASS=…] FTPSTAR_SMB_SHARE=…
+/// `FILESTAR_SMB_HOST=… [FILESTAR_SMB_USER=… FILESTAR_SMB_PASS=…] FILESTAR_SMB_SHARE=…
 /// cargo test --test smb_live smb_list -- --ignored --nocapture`
 #[tokio::test(flavor = "multi_thread")]
 #[ignore]
 async fn smb_list() {
     let site = Site {
         protocol: "smb".into(),
-        host: env("FTPSTAR_SMB_HOST"),
-        port: env("FTPSTAR_SMB_PORT").parse().unwrap_or(0),
-        user: env("FTPSTAR_SMB_USER"),
+        host: env("FILESTAR_SMB_HOST"),
+        port: env("FILESTAR_SMB_PORT").parse().unwrap_or(0),
+        user: env("FILESTAR_SMB_USER"),
         ..Default::default()
     };
-    let (smb, _) = Smb::open(&site, &env("FTPSTAR_SMB_PASS")).await.expect("open");
+    let (smb, _) = Smb::open(&site, &env("FILESTAR_SMB_PASS")).await.expect("open");
     let conn = Conn::Smb(smb);
     let shares = conn.list("/").await.expect("list shares");
     println!("shares: {:?}", shares.iter().map(|e| &e.name).collect::<Vec<_>>());
-    let share = env("FTPSTAR_SMB_SHARE");
+    let share = env("FILESTAR_SMB_SHARE");
     if !share.is_empty() {
         for e in conn.list(&format!("/{share}")).await.expect("list share") {
             println!("{} {:>10} {}", if e.dir { "d" } else { "-" }, e.size, e.name);

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>FtpStar promo card</title>
+<title>FileStar promo card</title>
 <style>
 @font-face { font-family: "C64"; src: url("C64_Pro_Mono-STYLE.woff2") format("woff2"); }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -48,14 +48,14 @@ body.wide .shot2 { right: 180px; top: 330px; width: 520px; transform: perspectiv
 <div class="rb"></div>
 <div class="head">
   <img src="icon.svg" alt="">
-  <div class="brand">FtpStar<small>free &amp; open source · Windows · macOS · Linux</small></div>
+  <div class="brand">FileStar<small>free &amp; open source · Windows · macOS · Linux</small></div>
   <div class="tag" id="tag"></div>
 </div>
 <h1 id="h1"></h1>
 <p class="sub" id="sub"></p>
 <div class="chips" id="chips"></div>
-<div class="shot" id="shot"><div class="bar"><i></i><i></i><i></i><span class="ver">FtpStar 0.8.1</span></div><img id="img" alt=""></div>
-<div class="shot shot2" id="shot2" hidden><div class="bar"><i></i><i></i><i></i><span class="ver">FtpStar 0.8.1</span></div><img id="img2" alt=""></div>
+<div class="shot" id="shot"><div class="bar"><i></i><i></i><i></i><span class="ver">FileStar 0.8.1</span></div><img id="img" alt=""></div>
+<div class="shot shot2" id="shot2" hidden><div class="bar"><i></i><i></i><i></i><span class="ver">FileStar 0.8.1</span></div><img id="img2" alt=""></div>
 <script>
 const CARDS = {
   cover: {
@@ -98,7 +98,7 @@ document.getElementById('h1').innerHTML = c.h1;
 document.getElementById('sub').innerHTML = c.sub;
 document.getElementById('chips').innerHTML = (c.chips || []).map((x) => `<b>${x}</b>`).join('');
 document.getElementById('img').src = c.img;
-if (c.ver) document.querySelectorAll('.ver').forEach((x) => (x.textContent = 'FtpStar ' + c.ver));
+if (c.ver) document.querySelectorAll('.ver').forEach((x) => (x.textContent = 'FileStar ' + c.ver));
 if (c.img2) { document.getElementById('shot2').hidden = false; document.getElementById('img2').src = c.img2; }
 </script>
 </body>

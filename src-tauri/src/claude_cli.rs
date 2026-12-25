@@ -100,7 +100,7 @@ pub fn complete(custom_path: &str, model: &str, effort: Option<&str>, system: &s
     let exe = find(custom_path)?;
     // the system prompt goes in a file: no quoting or command-line length issues
     let dir = std::env::temp_dir();
-    let sys_file = dir.join(format!("ftpstar-ai-{}-{}.txt", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
+    let sys_file = dir.join(format!("filestar-ai-{}-{}.txt", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
     std::fs::write(&sys_file, system).map_err(|e| e.to_string())?;
 
     let mut cmd = command(&exe);

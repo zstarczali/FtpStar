@@ -287,7 +287,7 @@ mod tests {
 
     #[test]
     fn dynamic_disk_grows() {
-        let p = std::env::temp_dir().join(format!("ftpstar-vhd-{}.vhd", std::process::id()));
+        let p = std::env::temp_dir().join(format!("filestar-vhd-{}.vhd", std::process::id()));
         let mut want = vec![0u8; (9 << 20) + 1024];
         want[3000..5000].fill(7);
         std::fs::write(&p, make(&want, true)).unwrap();

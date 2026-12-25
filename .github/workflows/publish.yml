@@ -13,7 +13,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: publish-ftpstar-ftp
+  group: publish-filestar-ftp
   cancel-in-progress: false
 
 jobs:
@@ -36,7 +36,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.run_id }}
-          pattern: FtpStar-*
+          pattern: FileStar-*
           path: publish-artifacts
 
       - name: Upload extracted installers and installation guide
@@ -45,4 +45,4 @@ jobs:
           FTP_HOST: ftpx.forpsi.com
           FTP_USERNAME: www.c64va.pro
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-          FTP_DIRECTORY: /www/downloads/FtpStar/
+          FTP_DIRECTORY: /www/downloads/FileStar/

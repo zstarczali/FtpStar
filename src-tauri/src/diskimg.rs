@@ -27,7 +27,7 @@ fn kind(path: &Path) -> Option<Kind> {
     }
 }
 
-/// The file name is that of a disk image FtpStar can open.
+/// The file name is that of a disk image FileStar can open.
 pub fn is_image(path: &str) -> bool {
     kind(Path::new(path)).is_some()
 }
@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn copies_between_folders_and_images() {
-        let dir = std::env::temp_dir().join(format!("ftpstar-diskimg-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("filestar-diskimg-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("src/sub/empty")).unwrap();
         std::fs::write(dir.join("src/a.txt"), b"hello").unwrap();
@@ -295,7 +295,7 @@ mod tests {
     /// The same images as a connection of their own.
     #[tokio::test]
     async fn as_a_connection() {
-        let dir = std::env::temp_dir().join(format!("ftpstar-amigaconn-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("filestar-amigaconn-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let s = |n: &str| dir.join(n).display().to_string();
         adf::create(&s("a.adf"), "Work", true, false).unwrap();

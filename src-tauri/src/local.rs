@@ -215,7 +215,7 @@ mod tests {
     #[tokio::test]
     async fn copy_keeps_data() {
         use std::sync::atomic::AtomicBool;
-        let dir = std::env::temp_dir().join(format!("ftpstar-local-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("filestar-local-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (a, b) = (dir.join("a.txt"), dir.join("b.txt"));
         std::fs::write(&a, b"hello").unwrap();
