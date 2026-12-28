@@ -1875,7 +1875,7 @@ dependencies = [
 
 [[package]]
 name = "filestar"
-version = "0.9.9"
+version = "1.0.0"
 dependencies = [
  "amiga-ffs",
  "amiga-rdb",
@@ -1890,6 +1890,7 @@ dependencies = [
  "fs-amiga",
  "futures-util",
  "getrandom 0.3.4",
+ "if-addrs",
  "image",
  "mdns-sd",
  "reqwest 0.12.28",

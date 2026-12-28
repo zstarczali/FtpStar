@@ -387,6 +387,10 @@ pub async fn connect(app: AppHandle, state: State<'_, AppState>, site: Site, pas
             let (c, home) = crate::agon::Agon::open(&site, Some(app.clone()), id.clone()).await?;
             (Conn::Agon(c), home)
         }
+        "next" => {
+            let (c, home) = crate::next::Next::open(&site, Some(app.clone()), id.clone()).await?;
+            (Conn::Next(c), home)
+        }
         "local" => {
             let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(|h| h.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into());
             let (c, home) = crate::local::Local::open(state.store.clone(), &home);
@@ -655,6 +659,26 @@ pub async fn gdrive_sign_in(client_id: String, client_secret: String) -> Result<
 #[tauri::command]
 pub async fn smb_discover() -> Vec<crate::discover::Found> {
     crate::discover::smb_servers(std::time::Duration::from_secs(3)).await
+}
+
+// ───────────────────────────── ZX Spectrum Next (Wi-Fi) ─────────────────────────────
+
+/// This computer's addresses, for `.sync5 <address>` on the Next; the likely one first.
+#[tauri::command]
+pub fn next_addresses() -> Vec<String> {
+    crate::next::addresses()
+}
+
+/// `connect` waits until the Next calls: this ends the waiting of a site.
+#[tauri::command]
+pub fn next_cancel_wait(site: String) {
+    crate::next::cancel_wait(&site);
+}
+
+/// Writes the `.sync5` dot command to the Next's SD card (`dir` is its root).
+#[tauri::command]
+pub async fn next_save_kit(dir: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || crate::next::save_kit(std::path::Path::new(&dir))).await.map_err(|e| e.to_string())?
 }
 
 // ───────────────────────────── Agon ─────────────────────────────

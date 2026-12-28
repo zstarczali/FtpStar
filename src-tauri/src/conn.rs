@@ -6,6 +6,7 @@ use crate::diskimg::Amiga;
 use crate::ftp::Ftp;
 use crate::gdrive::GDrive;
 use crate::local::Local;
+use crate::next::Next;
 use crate::nextsd::NextSd;
 use crate::onedrive::OneDrive;
 use crate::s3::S3;
@@ -26,6 +27,7 @@ pub enum Conn {
     Cbm(Cbm),
     Amiga(Amiga),
     Agon(Agon),
+    Next(Next),
     Local(Local),
 }
 
@@ -51,6 +53,7 @@ impl Conn {
             Conn::Cbm(c) => c.list(path).await,
             Conn::Amiga(c) => c.list(path).await,
             Conn::Agon(c) => c.list(path).await,
+            Conn::Next(c) => c.list(path).await,
             Conn::Local(c) => c.list(path).await,
         }
     }
@@ -67,6 +70,7 @@ impl Conn {
             Conn::Cbm(c) => c.mkdir(path).await,
             Conn::Amiga(c) => c.mkdir(path).await,
             Conn::Agon(c) => c.mkdir(path).await,
+            Conn::Next(c) => c.mkdir(path).await,
             Conn::Local(c) => c.mkdir(path).await,
         }
     }
@@ -81,6 +85,7 @@ impl Conn {
             Conn::Cbm(c) => return c.remove(path).await,
             Conn::Amiga(c) => return c.remove(path).await,
             Conn::Agon(c) => return c.remove(path, dir).await,
+            Conn::Next(c) => return c.remove(path, dir).await,
             Conn::Local(c) => return c.remove(path).await,
             _ => {}
         }
@@ -134,6 +139,7 @@ impl Conn {
             Conn::Cbm(c) => c.rename(from, to).await,
             Conn::Amiga(c) => c.rename(from, to).await,
             Conn::Agon(c) => c.rename(from, to).await,
+            Conn::Next(c) => c.rename(from, to).await,
             Conn::Local(c) => c.rename(from, to).await,
         }
     }
@@ -150,6 +156,7 @@ impl Conn {
             Conn::Cbm(c) => c.download(remote, local, p).await,
             Conn::Amiga(c) => c.download(remote, local, p).await,
             Conn::Agon(c) => c.download(remote, local, p).await,
+            Conn::Next(c) => c.download(remote, local, p).await,
             Conn::Local(c) => c.download(remote, local, p).await,
         }
     }
@@ -166,6 +173,7 @@ impl Conn {
             Conn::Cbm(c) => c.upload(local, remote, p).await,
             Conn::Amiga(c) => c.upload(local, remote, p).await,
             Conn::Agon(c) => c.upload(local, remote, p).await,
+            Conn::Next(c) => c.upload(local, remote, p).await,
             Conn::Local(c) => c.upload(local, remote, p).await,
         }
     }
@@ -194,6 +202,7 @@ impl Conn {
             Conn::Sftp(c) => c.close().await,
             Conn::Smb(c) => c.close().await,
             Conn::Agon(c) => c.close().await,
+            Conn::Next(c) => c.close().await,
             _ => {}
         }
     }

@@ -37,6 +37,7 @@ export const PROTOS = {
   onedrive: { label: 'Microsoft OneDrive', icon: 'cloud', port: 0 },
   gdrive: { label: 'Google Drive', icon: 'cloud', port: 0 },
   smb: { get label() { return t('SMB / Samba (Windows-megosztás)'); }, icon: 'folder', port: 445 },
+  next: { label: 'ZX Spectrum Next (Wi-Fi)', icon: 'chip', port: 0 },
   nextsd: { label: 'ZX Spectrum Next SD (hdfmonkey)', icon: 'drive', port: 0 },
   cbm: { label: 'Commodore D64 / D71 / D81', icon: 'disk', port: 0 },
   adf: { label: 'Amiga ADF / HDF', icon: 'disk', port: 0 },
@@ -97,6 +98,8 @@ const agonSendOnly = (tab) => isAgon(tab) && !tab.site.agon_console;
 const agonCanDownload = (tab) => !!tab?.site.agon_console;
 /** A program the Agon can start from the folder view (console mode). */
 const agonCanRun = (tab, name) => isAgon(tab) && !!tab.site.agon_console && /\.bin$/i.test(name || '');
+/** A real ZX Spectrum Next: it calls this computer (.sync5), so connecting means waiting for it. */
+const isNext = (tab) => tab?.site.protocol === 'next';
 /** Protocols with a server address (URL, password, quick connect). */
 const isServer = (p) => ['ftp', 'ftps', 'ftps-implicit', 'sftp', 'smb', 'ultimate'].includes(p);
 /** File name of a path, for the SD image's label. */
@@ -251,7 +254,9 @@ function siteChanged(tab, site) {
 
 function openTab(site, { connect = true, baseSite = null } = {}) {
   // an Agon's serial port can be open only once: a second tab of it would not connect
-  const same = site.protocol === 'agon' ? S.tabs.find((tb) => tb.site.protocol === 'agon' && (tb.site.id === site.id || (site.agon_port && tb.site.agon_port === site.agon_port))) : null;
+  const same = site.protocol === 'agon' ? S.tabs.find((tb) => tb.site.protocol === 'agon' && (tb.site.id === site.id || (site.agon_port && tb.site.agon_port === site.agon_port)))
+    : site.protocol === 'next' ? S.tabs.find((tb) => isNext(tb) && tb.site.id === site.id) // nor would the one port a Next calls
+    : null;
   if (same) {
     if (same.site.id === site.id) siteChanged(same, site);
     S.active = S.tabs.indexOf(same);
@@ -289,6 +294,7 @@ async function closeTab(i) {
   for (const j of running) cancelJob(j);
   S.watches = S.watches.filter((w) => w.tabId !== tab.id);
   if (tab.session) invoke('disconnect', { session: tab.session }).catch(() => {});
+  else if (isNext(tab)) nextStopWaiting(tab);
   S.tabs.splice(i, 1);
   if (S.active >= S.tabs.length) S.active = S.tabs.length - 1;
   rememberTabs();
@@ -305,7 +311,7 @@ async function askPassword(tab) {
   const p = tab.site.protocol;
   // the Ultimate's network password is optional: an empty field means none is set
   if (p === 'smb' && (!tab.site.user.trim() || tab.site.user.trim().toLowerCase() === 'guest')) return ''; // guest access
-  if (p === 'onedrive' || p === 'gdrive' || p === 'nextsd' || p === 'cbm' || p === 'adf' || p === 'local' || p === 'ultimate' || p === 'agon' || tab.site.password) return '';
+  if (p === 'onedrive' || p === 'gdrive' || p === 'nextsd' || p === 'cbm' || p === 'adf' || p === 'local' || p === 'ultimate' || p === 'agon' || p === 'next' || tab.site.password) return '';
   if (p === 'sftp' && !tab.askPass) return ''; // keys are tried first
   const pw = h('input.inp', { type: 'password', spellcheck: 'false' });
   const save = h('input', { type: 'checkbox' });
@@ -356,9 +362,11 @@ async function connectTab(tab, accept = null, password = null) {
   }
   tab.status = 'connecting';
   tab.error = null;
+  if (isNext(tab)) tab.pcAddresses = await invoke('next_addresses').catch(() => []);
   renderAll();
   try {
-    const r = await busy(() => invoke('connect', { site: tab.site, password, acceptFingerprint: accept }));
+    const go = () => invoke('connect', { site: tab.site, password, acceptFingerprint: accept });
+    const r = await (isNext(tab) ? go() : busy(go)); // the wait for a Next can be long: no busy bar
     tab.session = r.session;
     tab.status = 'connected';
     tab.askPass = false;
@@ -372,6 +380,7 @@ async function connectTab(tab, accept = null, password = null) {
   } catch (e) {
     const s = String(e);
     tab.status = 'offline';
+    if (isNext(tab) && s === 'CANCELLED') { renderAll(); return; } // stopped waiting
     if (s.startsWith('HOSTKEY_UNKNOWN:')) {
       const fp = s.slice('HOSTKEY_UNKNOWN:'.length);
       const ok = await confirmDlg(t('Ismeretlen szerver'),
@@ -412,6 +421,22 @@ async function smbLogin(tab, why) {
   tab.site.password = r.save ? r.password : '';
   if (r.save && saved) { saved.user = tab.site.user; saved.password = r.password; saveSites(); }
   return r;
+}
+
+/** Gives up waiting for the Next to call. */
+const nextStopWaiting = (tab) => invoke('next_cancel_wait', { site: tab.site.id }).catch(() => {});
+
+/** The remote pane while a Next is awaited: what to type on it. */
+function nextWaiting(tab) {
+  const [first, ...rest] = tab.pcAddresses || [];
+  return h('div.empty.next-wait', icon('refresh', 'spin'),
+    h('div', t('Várakozás a Nextre… Írd be a Nexten (NextBASIC vagy Command Line):')),
+    h('code.next-cmd', first ? `.sync5 ${first}` : t('.sync5 <a gép IP-címe>')),
+    h('div.p', t('Legközelebb elég ennyi: .sync5 (a címet a Next megjegyzi).')),
+    rest.length ? h('div.p', t('Ha így nem kapcsolódik, a gép többi címe: {0}', rest.join(', '))) : null,
+    h('div.p', t('A Next legyen ugyanazon a hálózaton, és a tűzfal engedje be a FileStart (TCP 2048-as port). Ha a Next nem ismeri a .sync5 parancsot, tedd fel az SD kártyájára az oldal beállításaiból.')),
+    h('div.row', h('button.btn', { on: { click: () => nextStopWaiting(tab) } }, icon('close'), t('Mégse')),
+      S.sites.some((s) => s.id === tab.site.id) ? h('button.btn', { on: { click: () => siteManager(tab.site.id) } }, icon('edit'), t('Oldal beállításai')) : null));
 }
 
 async function disconnectTab(tab) {
@@ -658,6 +683,7 @@ function siteSubtitle(s) {
   if (s.protocol === 'nextsd') return s.sd_image || '?';
   if (s.protocol === 'cbm' || s.protocol === 'adf') return s.disk_image || '?';
   if (s.protocol === 'local') return s.remote_dir || t('Helyi gép');
+  if (s.protocol === 'next') return '.sync5 · TCP 2048';
   if (s.protocol === 'agon') return `${s.agon_port || t('automatikus port')} · ${s.remote_dir || '/'}`;
   return `${s.user ? s.user + '@' : ''}${s.host}${s.port ? ':' + s.port : ''}`;
 }
@@ -843,7 +869,8 @@ function renderRows(tab, side) {
   body.className = 'fp-body';
   pane.el.classList.remove('tiles');
   if (side === 'remote' && !tab.session) {
-    body.replaceChildren(h('div.empty', icon(tab.status === 'connecting' ? 'refresh' : 'unplug', tab.status === 'connecting' ? 'spin' : ''),
+    if (isNext(tab) && tab.status === 'connecting') body.replaceChildren(nextWaiting(tab));
+    else body.replaceChildren(h('div.empty', icon(tab.status === 'connecting' ? 'refresh' : 'unplug', tab.status === 'connecting' ? 'spin' : ''),
       tab.status === 'connecting' ? t('Kapcsolódás…') : (tab.error || t('Nincs kapcsolat')),
       tab.status !== 'connecting' ? h('button.btn.primary', { on: { click: () => connectTab(tab) } }, icon('plug'), t('Kapcsolódás')) : null));
     renderFoot(tab, side);
@@ -1844,7 +1871,7 @@ function pump() {
     if (!tab.session) continue;
     let running = S.queue.filter((j) => j.tabId === tab.id && j.status === 'running').length;
     for (const j of S.queue) {
-      if (running >= (isAgon(tab) ? 1 : max)) break; // one serial line
+      if (running >= (isAgon(tab) || isNext(tab) ? 1 : max)) break; // one serial line, one Next
       if (j.tabId === tab.id && j.status === 'queued') { running++; runJob(tab, j); }
     }
   }
@@ -2971,6 +2998,28 @@ async function siteManager(selectId = null, mode = null) {
           t('A CSpect (vagy ZEsarUX) által használt FAT kép, pl. a CSpect mappájában a zxnext.sd.'), '.full'),
       ), h('div.note', icon('info'), t('Íráskor zárd be a CSpectet: ha közben fut, nem látja a változást, vagy a saját írásával felülírhatja azt. Az átnevezés másolás + törlés, mert a hdfmonkey nem tud átnevezni. A fájlok dátumát a hdfmonkey nem mutatja.')));
     }
+    if (p === 'next') {
+      const saveDot = async () => {
+        let d;
+        try { d = await invoke('plugin:dialog|open', { options: { directory: true, multiple: false, title: t('A Next SD kártyája (a gyökere)') } }); } catch (e) { toast(e, 'err'); return; }
+        if (!d) return;
+        try { toast(t('Kiírva: {0}', await invoke('next_save_kit', { dir: Array.isArray(d) ? d[0] : d })), 'ok'); } catch (e) { toast(friendly(e), 'err'); }
+      };
+      const addr = h('code', '.sync5 …');
+      invoke('next_addresses').then((a) => { if (a.length) addr.textContent = `.sync5 ${a[0]}`; }).catch(() => {});
+      rows.push(h('div.agon-steps', h('b', t('Első lépések a Nexttel')), h('ol',
+        h('li', t('A Nextben legyen Wi-Fi modul (ESP), és csatlakozzon a hálózathoz: a NextZXOS-ben ezt a Wi-Fi beállító program végzi.')),
+        h('li', t('Egyszer tedd a Next SD kártyáját a gépbe, és írd rá a .sync5 parancsot (a dot mappába kerül).'),
+          h('div.row.agon-kit', h('button.btn', { type: 'button', on: { click: saveDot } }, icon('download'), t('A .sync5 mentése az SD kártyára…')))),
+        h('li', t('Nyomd meg itt a Kapcsolódás gombot: a FileStar a Next hívására vár.')),
+        h('li', t('A Nexten írd be ezt (később elég a .sync5 cím nélkül):'), ' ', addr))),
+      h('div.agon-steps', h('b', t('Jó tudni')), h('ul',
+        h('li', t('Tűzfal: a Next hívja ezt a gépet, ezért a tűzfal engedje be a FileStart (TCP 2048-as port). Egyszerre csak egy program várhat a Nextre.')),
+        h('li', t('Megszakadt kapcsolat: ha a Nexten kilépsz (BREAK), vagy elmegy a Wi-Fi, a fül tovább vár; írd be újra: .sync5. Bontáskor a FileStar visszaküldi a Nextet a BASIC-be.')),
+        h('li', t('Biztonság: a kapcsolat nincs titkosítva és nincs jelszava, ezért csak a saját hálózatodon használd.')),
+        h('li', t('Dátumok: a .sync5 nem küldi át a fájlok dátumát, ezért a „Csak az újabbak” itt nem tud dönteni.')),
+        h('li', t('A .sync5 a ZX-Next-Unite része (Julien Clauzel, Jari Komppa), MIT-licencű.')))));
+    }
     if (p === 'ultimate') {
       rows.push(h('div.sm-grid',
         field(t('Az Ultimate címe'), inp(s, 'host', { placeholder: '192.168.0.64' }), t('Az Ultimate menüjében: F2 → Network settings, vagy a C64 képernyőjén a menü fejlécében.'), '.wide'),
@@ -3052,7 +3101,7 @@ async function siteManager(selectId = null, mode = null) {
     rows.push(h('div.sm-grid',
       p === 'local' ? field(t('Jobb oldali kezdőmappa'), h('div.row', inp(s, 'remote_dir', { placeholder: t('üres = a saját mappa') }), h('button.btn', { type: 'button', on: { click: browseRight } }, t('Tallózás…'))))
       : p === 'agon' ? field(t('Célmappa az Agonon'), inp(s, 'remote_dir', { placeholder: t('üres = a gyökér (/)') }), t('A jobb oldali panel kezdőmappája; konzol mód nélkül a fogadónak is itt kell futnia. Üresen a gyökér (/).'))
-      : field(t('Távoli kezdőmappa'), inp(s, 'remote_dir', { placeholder: p === 's3' || p === 'onedrive' || p === 'gdrive' || p === 'nextsd' || p === 'cbm' || p === 'adf' ? '/' : p === 'smb' ? t('üres = a megosztások listája') : t('üres = a bejelentkezési mappa') })),
+      : field(t('Távoli kezdőmappa'), inp(s, 'remote_dir', { placeholder: p === 's3' || p === 'onedrive' || p === 'gdrive' || p === 'next' || p === 'nextsd' || p === 'cbm' || p === 'adf' ? '/' : p === 'smb' ? t('üres = a megosztások listája') : t('üres = a bejelentkezési mappa') })),
       field(t('Helyi kezdőmappa'), h('div.row', inp(s, 'local_dir', { placeholder: t('üres = az utoljára használt') }), h('button.btn', { type: 'button', on: { click: browseLocal } }, t('Tallózás…')))),
       field(t('Fül színe'), colors, null, '.full'),
       field(t('Megjegyzés'), h('textarea.inp', { rows: 2, value: s.notes, on: { input: (e) => { s.notes = e.target.value; } } }), null, '.full'),
@@ -3599,7 +3648,7 @@ async function init() {
     const site = S.sites.find((s) => s.id === id);
     if (!site) continue;
     // connect right away only when no password has to be asked
-    const silent = site.password || ['onedrive', 'gdrive', 'sftp', 'nextsd', 'cbm', 'adf', 'local', 'ultimate', 'agon'].includes(site.protocol) || (site.protocol === 'smb' && !site.user.trim());
+    const silent = site.password || ['onedrive', 'gdrive', 'sftp', 'nextsd', 'cbm', 'adf', 'local', 'ultimate', 'agon', 'next'].includes(site.protocol) || (site.protocol === 'smb' && !site.user.trim());
     openTab(site, { connect: !!silent });
   }
   if (S.tabs.length) S.active = 0;
@@ -3607,6 +3656,14 @@ async function init() {
   aiUsageInit(() => renderStatus());
   startDonationTimer();
   listen('open-files', () => takeOpenFiles());
+  // the Next left (BREAK, switched off, Wi-Fi) or called again
+  listen('next-state', (ev) => {
+    const { session, connected, text } = ev.payload;
+    const tab = S.tabs.find((x) => x.session === session);
+    if (!tab) return;
+    if (connected) { toast(t('A Next kapcsolódott: {0}', text), 'ok'); listPane(tab, 'remote'); }
+    else toast(t('{0}\nA FileStar tovább vár rá: írd be a Nexten: .sync5', text), 'err');
+  });
   // a program on the Agon has ended (its prompt is back): it may have written files
   listen('agon-state', (ev) => {
     if (ev.payload.running) return;
