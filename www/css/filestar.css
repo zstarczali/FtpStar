@@ -129,7 +129,7 @@ body.dragging, body.dragging * { cursor: copy !important; }
 .sm-form > .note { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-faint); }
 .sm-form > .note svg.i { width: 13px; height: 13px; }
 .sm-form > .agon-steps { font-size: 11.5px; color: var(--text-dim, var(--text-faint)); line-height: 1.45; }
-.sm-form > .agon-steps ol { margin: 4px 0 0; padding-left: 20px; }
+.sm-form > .agon-steps ol, .sm-form > .agon-steps ul { margin: 4px 0 0; padding-left: 20px; }
 .sm-form > .agon-steps li { margin: 2px 0; }
 .sm-form > .agon-steps .agon-kit { margin: 5px 0 3px; gap: 10px; align-items: center; flex-wrap: wrap; }
 .sm-colors { display: flex; gap: 6px; }
@@ -300,3 +300,10 @@ body.dragging, body.dragging * { cursor: copy !important; }
 .agon-console .row .inp { flex: 1; min-width: 0; font-family: var(--mono, monospace); }
 .agon-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; max-width: 420px; margin: 24px auto; }
 .agon-empty .row { display: flex; gap: 6px; justify-content: center; }
+
+/* ZX Spectrum Next (Wi-Fi): waiting for its call */
+.next-wait > div { max-width: 460px; }
+.next-wait .p { font-size: 12px; }
+.next-wait .row { display: flex; gap: 6px; justify-content: center; }
+.next-wait .btn svg.i { width: 14px; height: 14px; stroke-width: 2; }
+.next-cmd { font-family: var(--mono, monospace); font-size: 17px; color: var(--text); padding: 6px 14px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); user-select: text; }

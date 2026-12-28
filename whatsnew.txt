@@ -1,6 +1,17 @@
 FileStar - What's new
 ====================
 
+1.0.0
+-----
+- New connection type: ZX Spectrum Next (Wi-Fi), the real machine. The
+  right pane shows the Next's SD card: list, upload, download, new
+  folder, rename and delete, without taking the card out.
+  - The Next calls FileStar with the .sync5 command. The site's settings
+    can write it to the SD card (once); after Connect, FileStar shows
+    what to type on the Next.
+  - The Next and the computer must be on the same network, and the
+    firewall must let FileStar in (TCP port 2048).
+
 0.9.9
 -----
 - FtpStar has a new name: FileStar. It does much more than FTP by now.

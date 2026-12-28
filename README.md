@@ -29,7 +29,7 @@
 
 A two-pane file transfer client for **FTP, FTPS, SFTP, SMB (Windows shares, Samba), Amazon S3 (and S3-compatible storage), Microsoft OneDrive and Google Drive**, built with Tauri 2 and Rust. A sibling of [GitStar](https://github.com/zstarczali/GitStar): the same look, the same themes.
 
-Current version **0.9.9** · **[Website and downloads](https://www.c64va.pro/filestar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
+Current version **1.0.0** · **[Website and downloads](https://www.c64va.pro/filestar.html)** · [Installation guide](readme.txt) · [What's new](whatsnew.txt)
 
 Windows x64 and ARM64, macOS (Apple Silicon and Intel), Linux (AppImage, .deb, .rpm). MIT-licensed.
 
@@ -44,6 +44,7 @@ FileStar was called FtpStar up to version 0.9.8; this repository and the setting
   - SMB 2 / 3 (Windows shares, Samba, NAS) in pure Rust ([smb-rs](https://github.com/afiffon/smb-rs)): **Search the network** finds servers through Bonjour (Macs, Samba, NAS) and WS-Discovery (Windows); the root lists the server's shares; user name and password, `DOMAIN\name`, or guest access. Signing and encryption are supported; SMB 1 is not.
   - Microsoft OneDrive through Microsoft Graph with device-code sign-in; large files go up in 5 MiB pieces of an upload session.
   - Google Drive (My Drive) through the Drive API with browser sign-in (OAuth with PKCE); uploads are resumable, 8 MiB at a time. Google Docs, Sheets, Slides and Drawings download as .docx, .xlsx, .pptx and .png; deleted items go to the Drive bin.
+  - **ZX Spectrum Next** (the real machine) over its own Wi-Fi: the right pane is the Next's SD card, with list, upload, download, new folder, rename and delete. The Next calls FileStar with the `.sync5` dot command, which FileStar can write to the SD card. See [ZX Spectrum Next setup](#zx-spectrum-next-setup).
   - ZX Spectrum Next SD card images (the `zxnext.sd` of CSpect, or ZEsarUX) through the bundled [hdfmonkey](https://codeberg.org/chwe/hdfmonkey) (a separate GPL-3.0 program, source in [src-tauri/hdfmonkey](src-tauri/hdfmonkey)): list, upload, download, new folder, delete and rename.
   - **Commodore Ultimate** family (Ultimate 64, Ultimate II+ / II+L, Commodore 64 Ultimate) over the network: the files go over the device's FTP server, and the context menu runs a PRG, starts a CRT, plays a SID or MOD, mounts a D64/G64/D71/G71/D81 on drive A or B, ejects a disk, resets the C64 or reboots the Ultimate through its REST API (firmware 3.11+, with the optional network password). A local file can be run or mounted directly, without uploading it first.
   - **Agon Light 2 / Console8** over its USB cable (the VDP's CH340 serial port, 115200 baud). With the VDP's console mode the right pane is a real folder view: FileStar types MOS commands (`cd`, `dir -l`, `mkdir`, `delete`, `rename`) and reads their answers. Uploads go as one YMODEM-1K batch to a receiver it starts in the current folder (`recv`, or envenomator's `ymodem -r`; VDP 2.16+). Downloads go through `ymodem -s` when envenomator's ymodem is installed. Without console mode the Agon is a send-only target. A Console window shows the Agon's text. See [Agon setup](#agon-setup).
@@ -86,6 +87,20 @@ Google Drive sign-in needs your own OAuth client (free):
 2. **OAuth consent screen**: External; add your own Google account as a test user. (While the app is in *Testing* status, Google expires the sign-in after 7 days; publish it *In production* to keep it.)
 3. **Credentials** → **Create credentials** → **OAuth client ID**, application type **Desktop app**.
 4. Copy the **Client ID** and **Client secret** into a Google Drive site in the Site Manager and press **Sign in with a Google account**. The browser opens Google's page and hands the sign-in back to FileStar on `127.0.0.1`.
+
+## ZX Spectrum Next setup
+
+1. The Next needs its Wi-Fi module (ESP), connected to your network with the Wi-Fi setup of NextZXOS.
+2. Once: put the Next's SD card in the computer. In the Site Manager, **New** → *ZX Spectrum Next (Wi-Fi)*, then **Save .sync5 to the SD card…** and pick the card's root.
+3. Press **Connect**. FileStar waits for the Next and shows what to type on it: `.sync5 <this computer's address>`. The Next remembers the address, so later `.sync5` is enough.
+
+Notes:
+- FileStar listens on TCP port 2048 while the tab waits or is connected; the firewall must let it in. Only one program can wait for the Next at a time.
+- After BREAK on the Next, or a lost connection, type `.sync5` again: the tab goes on. Disconnecting in FileStar sends the Next back to BASIC.
+- The connection has no encryption and no password: use it only on your own network.
+- `.sync5` does not send file dates, so *only newer files* cannot compare them.
+- `.sync5` (5.9.20) comes from [ZX-Next-Unite](https://github.com/jclauzel/ZX-Next-Unite) by Julien Clauzel (MIT), based on Jari Komppa's NextSync (public domain): see [src-tauri/next/README.txt](src-tauri/next/README.txt).
+- Test with a real Next: `cargo test --test next_live -- --ignored --nocapture`.
 
 ## Agon setup
 
@@ -134,4 +149,4 @@ Bug reports and ideas are welcome in [Issues](https://github.com/zstarczali/FtpS
 
 ## License
 
-MIT License, © 2026 Zsolt Tarczali. See [LICENSE](LICENSE). The bundled hdfmonkey is a separate program under GPL-3.0 ([COPYING](src-tauri/hdfmonkey/COPYING), [changes](src-tauri/hdfmonkey/README.filestar.txt)). Download the installers from the [website](https://www.c64va.pro/filestar.html).
+MIT License, © 2026 Zsolt Tarczali. See [LICENSE](LICENSE). The `.sync5` program for the Next is under the MIT license ([README](src-tauri/next/README.txt)). The bundled hdfmonkey is a separate program under GPL-3.0 ([COPYING](src-tauri/hdfmonkey/COPYING), [changes](src-tauri/hdfmonkey/README.filestar.txt)). Download the installers from the [website](https://www.c64va.pro/filestar.html).

@@ -1,7 +1,7 @@
 FileStar Installation Guide
 ==========================
 
-Version 0.9.9
+Version 1.0.0
 -------------
 On macOS the self-update installs the new version and restarts
 FileStar, instead of only opening the downloaded .dmg.
@@ -130,6 +130,25 @@ OneDrive needs an Azure app (client) ID once: see README.md or
 Settings > Cloud. Amazon S3 and S3-compatible services (R2, MinIO,
 Wasabi...) take the access keys per site in the Site Manager.
 
+ZX Spectrum Next (Wi-Fi)
+------------------------
+1. Once: put the Next's SD card in the computer. In the Site Manager
+   choose New > ZX Spectrum Next (Wi-Fi), press "Save .sync5 to the SD
+   card..." and pick the root of the card.
+2. Press Connect. FileStar waits, and shows what to type on the Next:
+   .sync5 and this computer's address. Later .sync5 alone is enough.
+
+Good to know:
+- Firewall: the Next calls the computer, so the firewall must let
+  FileStar in (TCP port 2048). Only one program can wait for the Next at
+  a time.
+- Lost connection: after BREAK on the Next, or when the Wi-Fi drops, the
+  tab keeps waiting; type .sync5 again. When you disconnect, FileStar
+  sends the Next back to BASIC.
+- Security: the connection has no encryption and no password, so use it
+  only on your own network.
+- Dates: .sync5 does not send file dates, so "Only newer" cannot decide.
+
 Using it
 --------
 Double-click (or Enter) opens a file: a remote file is downloaded to a
@@ -168,5 +187,8 @@ License: MIT. Copyright (c) 2026 Zsolt Tarczali. See LICENSE.
 Third-party components retain their own licenses. The bundled hdfmonkey
 is a separate program under GPL-3.0; its source is in the folder
 src-tauri/hdfmonkey of https://github.com/zstarczali/FtpStar
+The .sync5 program for the ZX Spectrum Next is part of ZX-Next-Unite by
+Julien Clauzel (MIT, https://github.com/jclauzel/ZX-Next-Unite), based on
+NextSync by Jari Komppa.
 The PETSCII directory editor uses the characters of the BESCII font by
 Damian Vila (CC0 1.0, https://codeberg.org/Dmian/font-bescii).

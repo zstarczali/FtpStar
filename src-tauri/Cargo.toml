@@ -1,6 +1,6 @@
 [package]
 name = "filestar"
-version = "0.9.9"
+version = "1.0.0"
 description = "FileStar - FTP, SFTP, SMB, S3, OneDrive and Google Drive client"
 edition = "2021"
 license = "MIT"
@@ -46,6 +46,8 @@ smb = { version = "0.13", default-features = false, features = ["async", "sign",
 smb-rpc = "0.13"
 getrandom = "0.3"
 mdns-sd = { version = "0.22", default-features = false }
+# the addresses a ZX Spectrum Next can call (mdns-sd uses it too)
+if-addrs = "0.15"
 # Agon Light 2 / Console8 over USB serial (no libudev: Linux lists the ports through sysfs)
 serialport = { version = "4.10", default-features = false }
 # Amiga hard disk images (.hdf): partition table and FFS (read / write), PFS3 and SFS (read only)

@@ -14,6 +14,7 @@ pub mod gdrive;
 pub mod hdf;
 pub mod image;
 pub mod local;
+pub mod next;
 pub mod nextsd;
 pub mod onedrive;
 pub mod s3;
@@ -149,6 +150,9 @@ pub fn run() {
             commands::onedrive_device_poll,
             commands::gdrive_sign_in,
             commands::smb_discover,
+            commands::next_addresses,
+            commands::next_cancel_wait,
+            commands::next_save_kit,
             commands::agon_ports,
             commands::agon_save_kit,
             commands::agon_update,
