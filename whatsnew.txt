@@ -1,6 +1,16 @@
 FileStar - What's new
 ====================
 
+1.0.1
+-----
+- Amiga hard disk images: copying files out of them is much faster,
+  above all from partitions with a lot of small files (WHDLoad).
+  - The files go in batches of up to 1000, one row each in the transfer
+    list. A file that fails does not stop the rest, and "Retry failed"
+    copies only the failed ones again.
+- The target pane shows the files that have arrived during a transfer
+  too, not only at its end.
+
 1.0.0
 -----
 - New connection type: ZX Spectrum Next (Wi-Fi), the real machine. The
