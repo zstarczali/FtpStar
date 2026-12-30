@@ -132,6 +132,13 @@ body.dragging, body.dragging * { cursor: copy !important; }
 .sm-form > .agon-steps ol, .sm-form > .agon-steps ul { margin: 4px 0 0; padding-left: 20px; }
 .sm-form > .agon-steps li { margin: 2px 0; }
 .sm-form > .agon-steps .agon-kit { margin: 5px 0 3px; gap: 10px; align-items: center; flex-wrap: wrap; }
+.sm-test { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.sm-test-out { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.sm-test-out .line { display: flex; align-items: flex-start; gap: 6px; color: var(--text-dim); }
+.sm-test-out .line span { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.sm-test-out .line svg.i { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+.sm-test-out .line.ok { color: var(--ok); }
+.sm-test-out .line.err { color: var(--danger); }
 .sm-colors { display: flex; gap: 6px; }
 .sm-color { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); padding: 0; display: flex; align-items: center; justify-content: center; color: var(--text-faint); }
 .sm-color svg.i { width: 12px; height: 12px; }

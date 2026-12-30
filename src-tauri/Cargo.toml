@@ -1,6 +1,6 @@
 [package]
 name = "filestar"
-version = "1.0.1"
+version = "1.0.2"
 description = "FileStar - FTP, SFTP, SMB, S3, OneDrive and Google Drive client"
 edition = "2021"
 license = "MIT"

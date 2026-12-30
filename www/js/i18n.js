@@ -549,6 +549,16 @@ const EN = {
   '.adf lemezkép (880 KB DD vagy 1,76 MB HD) vagy .hdf / .vhd merevlemez-kép, pl. a WinUAE-ben vagy FS-UAE-ben használt.': 'An .adf disk image (880 KB DD or 1.76 MB HD) or an .hdf / .vhd hard disk image, e.g. one used in WinUAE or FS-UAE.',
   'Íráskor vedd ki a lemezt az emulátorból, különben az felülírhatja a változást. AmigaDOS lemezek (OFS, FFS) nyithatók meg, a mappáikkal együtt; a saját betöltős játékok és demók lemezei nem. Egy név legfeljebb 30 karakter. A merevlemez-képek partíciói mappaként látszanak (DH0, DH1…); a PFS3 és SFS partíciók csak olvashatók.': 'Eject the disk in the emulator before writing, or it may overwrite the change. AmigaDOS disks (OFS, FFS) can be opened, with their folders; disks of games and demos with their own loader cannot. A name has at most 30 characters. The partitions of a hard disk image are shown as folders (DH0, DH1…); PFS3 and SFS partitions are read-only.',
 
+  // connection test (Site Manager)
+  'Kapcsolat tesztelése': 'Test connection',
+  'Csak ehhez a teszthez kell, a FileStar nem menti el.': 'Only for this test; FileStar does not save it.',
+  'A szerver kulcsa megváltozott, ezért a FileStar nem kapcsolódik. Új ujjlenyomat: {0}': "The server's key has changed, so FileStar does not connect. New fingerprint: {0}",
+  'A kapcsolat működik.': 'The connection works.',
+  'A kapcsolat működik. {0}: {1} elem': 'The connection works. {0}: {1} items',
+  'A kapcsolat létrejött, de a kezdőmappa nem olvasható ({0}): {1}': 'Connected, but the start folder cannot be read ({0}): {1}',
+  'A szerver elérhető, de ezen a porton semmi sem fogadja a kapcsolatot. Ellenőrizd a portot, és hogy fut-e a szolgáltatás.': 'The server refused the connection: nothing accepts it on this port. Check the port, and that the service is running.',
+  'az Ultimate visszautasította a kapcsolatot. Kapcsold be a menüjében: Network services → FTP File Service: Enabled, és mentsd el.': 'the Ultimate refused the connection. Switch it on in its menu: Network services → FTP File Service: Enabled, and save it.',
+  'A futtatáshoz, a csatoláshoz és a resethez kell: Web Remote Control Service: Enabled.': 'Needed for running, mounting and reset: Web Remote Control Service: Enabled.',
   // Commodore Ultimate
   'Futtatás a C64-en': 'Run on the C64',
   'Betöltés a C64-be (RUN nélkül)': 'Load into the C64 (no RUN)',

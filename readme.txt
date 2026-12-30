@@ -1,7 +1,7 @@
 FileStar Installation Guide
 ==========================
 
-Version 1.0.1
+Version 1.0.2
 -------------
 On macOS the self-update installs the new version and restarts
 FileStar, instead of only opening the downloaded .dmg.
