@@ -18,9 +18,12 @@ use amiga_ffs::{BlockSink, BlockSource, DateStamp, EntryKind, MetaUpdate, Metada
 use disk_core::entry::FileEntry;
 use disk_core::filesystem::Filesystem;
 use fs_amiga::{pfs3::Pfs3Filesystem, sfs::SfsFilesystem};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Blocks are read ahead in pieces of this size.
 const AHEAD: usize = 64 * 1024;
@@ -670,7 +673,102 @@ fn remove_entry(m: &mut Mutator<Dev>, dir: u64, e: &amiga_ffs::Entry) -> Result<
 
 pub fn local<T>(img: &Path, write: bool, f: impl FnOnce(&Hdf) -> Result<T, String>) -> Result<T, String> {
     let _g = image_lock();
+    if write {
+        *kept() = None;
+    }
     f(&Hdf::open(img, write)?)
+}
+
+// ── reading many files ──
+
+/// Folders remembered of an open image.
+const FOLDERS: usize = 64;
+/// An image not read for this long is closed.
+const IDLE: Duration = Duration::from_secs(2);
+
+/// A partition opened for reading, with the folders already looked into.
+struct OpenPart {
+    fs: Fs,
+    /// Path in the partition → its entries by name, both in lower case.
+    folders: HashMap<String, HashMap<String, Node>>,
+}
+
+/// The image files were last read from. Opening it takes longer than reading a
+/// small file, and a hard disk can have hundreds of thousands of those.
+struct Kept {
+    img: PathBuf,
+    stamp: (u64, SystemTime),
+    hdf: Hdf,
+    parts: HashMap<String, OpenPart>,
+    used: Instant,
+}
+
+/// Only used while `image_lock` is held.
+static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
+
+fn kept() -> MutexGuard<'static, Option<Kept>> {
+    KEPT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl OpenPart {
+    fn find(&mut self, path: &[&str]) -> Result<Node, String> {
+        let Some((name, dirs)) = path.split_last().filter(|_| matches!(self.fs, Fs::Other(_))) else {
+            return self.fs.find(path); // FFS finds a name without reading the whole folder
+        };
+        let key = dirs.join("/").to_lowercase();
+        if !self.folders.contains_key(&key) {
+            let dir = self.find(dirs)?;
+            if !dir.entry.dir {
+                return Err(not_found(&path.join("/")));
+            }
+            let mut names = HashMap::new();
+            for n in self.fs.children(&dir)? {
+                names.entry(n.entry.name.to_lowercase()).or_insert(n);
+            }
+            if self.folders.len() >= FOLDERS {
+                self.folders.clear();
+            }
+            self.folders.insert(key.clone(), names);
+        }
+        let names = &self.folders[&key];
+        names.get(&name.to_lowercase()).or_else(|| names.get(&host_text(name).to_lowercase())).cloned().ok_or_else(|| not_found(&path.join("/")))
+    }
+}
+
+/// The contents and the date of a file. The image stays open for the next one,
+/// until it is changed or not read for a while.
+pub fn read_file(img: &Path, path: &str) -> Result<(Vec<u8>, Option<i64>), String> {
+    let _g = image_lock();
+    let stamp = std::fs::metadata(img).and_then(|m| Ok((m.len(), m.modified()?))).map_err(|e| format!("{}: {e}", img.display()))?;
+    let mut slot = kept();
+    if !slot.as_ref().is_some_and(|k| k.img == img && k.stamp == stamp) {
+        if slot.is_none() {
+            std::thread::spawn(close_when_idle);
+        }
+        *slot = Some(Kept { img: img.into(), stamp, hdf: Hdf::open(img, false)?, parts: HashMap::new(), used: Instant::now() });
+    }
+    let k = slot.as_mut().unwrap();
+    k.used = Instant::now();
+    let (part, rest) = k.hdf.place(path)?.ok_or_else(|| not_found(path))?;
+    if !k.parts.contains_key(&part.name) {
+        k.parts.insert(part.name.clone(), OpenPart { fs: k.hdf.fs(part)?, folders: HashMap::new() });
+    }
+    let p = k.parts.get_mut(&part.name).unwrap();
+    let n = p.find(&rest)?;
+    Ok((p.fs.read(&n)?, n.entry.mtime))
+}
+
+/// So that the disk an image is on can be ejected.
+fn close_when_idle() {
+    loop {
+        std::thread::sleep(IDLE / 2);
+        let _g = image_lock();
+        let mut slot = kept();
+        if slot.as_ref().is_none_or(|k| k.used.elapsed() >= IDLE) {
+            *slot = None;
+            return;
+        }
+    }
 }
 
 /// A new, empty image of `mb` megabytes: a partition table with one bootable FFS partition, DH0.
@@ -848,6 +946,22 @@ mod tests {
             drop(h);
             let _ = std::fs::remove_file(&p);
         }
+    }
+
+    /// The image kept open must not hide a change.
+    #[test]
+    fn reads_after_changes() {
+        let img = temp("kept");
+        create(&img.display().to_string(), "Kept", 8).unwrap();
+        for i in 0..3u8 {
+            local(&img, true, |h| h.write_file("DH0/a", &[i; 700], None)).unwrap();
+            assert_eq!(read_file(&img, "dh0/A").unwrap().0, [i; 700]);
+            assert_eq!(read_file(&img, "DH0/a").unwrap().0, [i; 700]);
+        }
+        local(&img, true, |h| h.remove("DH0/a")).unwrap();
+        assert!(read_file(&img, "DH0/a").is_err());
+        assert!(read_file(&img, "DH1/a").is_err());
+        let _ = std::fs::remove_file(&img);
     }
 
     #[test]

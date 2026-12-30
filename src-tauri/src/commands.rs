@@ -157,6 +157,18 @@ pub fn local_mkdir(path: String) -> Result<(), String> {
     std::fs::create_dir_all(&path).map_err(|e| format!("{path}: {e}"))
 }
 
+/// The folders of a tree about to be copied; existing ones are fine.
+#[tauri::command]
+pub async fn local_mkdirs(paths: Vec<String>) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        for p in paths {
+            let _ = local_mkdir(p);
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn local_remove(path: String) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
@@ -547,55 +559,86 @@ pub async fn transfer(
     let cancel = Arc::new(AtomicBool::new(false));
     state.cancels.lock().unwrap().insert(id.clone(), cancel.clone());
     let p = Progress::new(Some(app), id.clone(), size, cancel);
-    // a file in an archive: uploaded from a temporary copy; nothing is written into one
-    if crate::archive::split(&local).is_some_and(|(_, i)| !i.is_empty()) {
-        let r = if direction == "down" {
-            Err(crate::archive::read_only())
-        } else {
-            match tokio::task::spawn_blocking({ let l = local.clone(); move || crate::archive::extract_temp(&l) }).await.map_err(|e| e.to_string()).and_then(|r| r) {
-                Ok(tmp) => {
-                    let r = conn.upload(&tmp, &remote, p.clone()).await;
-                    if let Some(d) = std::path::Path::new(&tmp).parent() {
-                        let _ = std::fs::remove_dir_all(d);
-                    }
-                    r
-                }
-                Err(e) => Err(e),
-            }
-        };
-        p.emit(true);
-        state.cancels.lock().unwrap().remove(&id);
-        return r.map(|_| p.done());
-    }
-    if direction == "down" && crate::diskimg::split(&local).is_none() {
-        if let Some(dir) = std::path::Path::new(&local).parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-    }
-    let r = match crate::diskimg::inside(&local) {
-        None => if direction == "down" { conn.download(&remote, &local, p.clone()).await } else { conn.upload(&local, &remote, p.clone()).await },
-        Some(place) => {
-            let tmp = std::path::PathBuf::from(temp_dir()?).join(place.name()).display().to_string();
-            let r = if direction == "down" {
-                match conn.download(&remote, &tmp, p.clone()).await {
-                    Ok(()) => std::fs::read(&tmp).map_err(|e| e.to_string()).and_then(|b| place.write(&b, file_mtime(&tmp))),
-                    Err(e) => Err(e),
-                }
-            } else {
-                match extract_place(&place, std::path::Path::new(&tmp)) {
-                    Ok(_) => conn.upload(&tmp, &remote, p.clone()).await,
-                    Err(e) => Err(e),
-                }
-            };
-            if let Some(d) = std::path::Path::new(&tmp).parent() {
-                let _ = std::fs::remove_dir_all(d);
-            }
-            r
-        }
-    };
+    let r = transfer_one(&conn, &direction, &local, &remote, p.clone()).await;
     p.emit(true);
     state.cancels.lock().unwrap().remove(&id);
     r.map(|_| p.done())
+}
+
+async fn transfer_one(conn: &Conn, direction: &str, local: &str, remote: &str, p: Progress) -> Result<(), String> {
+    // a file in an archive: uploaded from a temporary copy; nothing is written into one
+    if crate::archive::split(local).is_some_and(|(_, i)| !i.is_empty()) {
+        if direction == "down" {
+            return Err(crate::archive::read_only());
+        }
+        let l = local.to_string();
+        let tmp = tokio::task::spawn_blocking(move || crate::archive::extract_temp(&l)).await.map_err(|e| e.to_string())??;
+        let r = conn.upload(&tmp, remote, p).await;
+        if let Some(d) = std::path::Path::new(&tmp).parent() {
+            let _ = std::fs::remove_dir_all(d);
+        }
+        return r;
+    }
+    if direction == "down" && crate::diskimg::split(local).is_none() {
+        if let Some(dir) = std::path::Path::new(local).parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+    }
+    let Some(place) = crate::diskimg::inside(local) else {
+        return if direction == "down" { conn.download(remote, local, p).await } else { conn.upload(local, remote, p).await };
+    };
+    let tmp = std::path::PathBuf::from(temp_dir()?).join(place.name()).display().to_string();
+    let r = if direction == "down" {
+        match conn.download(remote, &tmp, p).await {
+            Ok(()) => std::fs::read(&tmp).map_err(|e| e.to_string()).and_then(|b| place.write(&b, file_mtime(&tmp))),
+            Err(e) => Err(e),
+        }
+    } else {
+        match extract_place(&place, std::path::Path::new(&tmp)) {
+            Ok(_) => conn.upload(&tmp, remote, p).await,
+            Err(e) => Err(e),
+        }
+    };
+    if let Some(d) = std::path::Path::new(&tmp).parent() {
+        let _ = std::fs::remove_dir_all(d);
+    }
+    r
+}
+
+#[derive(serde::Deserialize)]
+pub struct BatchFile {
+    local: String,
+    remote: String,
+}
+
+/// A file of a batch that could not be transferred.
+#[derive(Serialize)]
+pub struct BatchError {
+    /// Its place in the batch.
+    index: usize,
+    error: String,
+}
+
+/// Many files as one transfer, for sources with a lot of small ones (Amiga hard
+/// disks). A file that fails does not stop the rest; the failed ones are returned.
+#[tauri::command]
+pub async fn transfer_batch(app: AppHandle, state: State<'_, AppState>, session: String, id: String, direction: String, files: Vec<BatchFile>, size: u64) -> Result<Vec<BatchError>, String> {
+    let conn = state.conn(&session)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    state.cancels.lock().unwrap().insert(id.clone(), cancel.clone());
+    let p = Progress::new(Some(app), id.clone(), size, cancel);
+    let mut failed = vec![];
+    for (index, f) in files.iter().enumerate() {
+        if p.cancelled() {
+            break;
+        }
+        if let Err(error) = transfer_one(&conn, &direction, &f.local, &f.remote, p.clone()).await {
+            failed.push(BatchError { index, error });
+        }
+    }
+    p.emit(true);
+    state.cancels.lock().unwrap().remove(&id);
+    p.check().map(|_| failed)
 }
 
 /// Thumbnail of a local image (data URL).

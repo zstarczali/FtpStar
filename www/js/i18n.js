@@ -621,6 +621,8 @@ const EN = {
   "Az Agon szövege (konzol módban) és parancsok gépelése": "The Agon's text (in console mode) and typing commands on it",
   "automatikus port": "automatic port",
   "{0} fájl egy kötegben": "{0} files in one batch",
+  "{0} és még {1} fájl": "{0} and {1} more files",
+  "{0} fájl nem sikerült. Az első: {1}: {2}": "{0} files failed. The first: {1}: {2}",
   "Indítsd el a fogadót az Agonon a célmappában: {0}": "Start the receiver on the Agon in the target folder: {0}",
   "Húzz ide fájlokat, vagy jelöld ki őket a bal oldalon és nyomd meg az F5-öt: egy kötegben mennek el. Itt az ebben a munkamenetben küldött fájlok látszanak.": "Drop files here, or select them on the left and press F5: they go in one batch. The files sent in this session are shown here.",
   "Küldés előtt indítsd el az Agonon a célmappában: {0}": "Before sending, start this on the Agon in the target folder: {0}",

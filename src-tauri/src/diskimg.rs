@@ -102,7 +102,7 @@ impl Place {
         match self.kind {
             Kind::Cbm => cbm::local_read(&self.img, |i| i.read_file(&self.inner)).map(|b| (b, None)),
             Kind::Adf => adf::local_read(&self.img, |v| Ok((v.read_file(&self.inner)?, v.stat(&self.inner).and_then(|s| s.2)))),
-            Kind::Hdf => hdf::local(&self.img, false, |h| h.read_file(&self.inner)),
+            Kind::Hdf => hdf::read_file(&self.img, &self.inner),
         }
     }
 
