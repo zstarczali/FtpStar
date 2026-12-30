@@ -449,23 +449,32 @@ async function disconnectTab(tab) {
 
 // ───────────────────────── listing ─────────────────────────
 
-async function listPane(tab, side, { keepSel = true } = {}) {
+/** `quiet`: a refresh nobody asked for (files are arriving): only the rows are drawn again, and only when they changed. */
+async function listPane(tab, side, { keepSel = true, quiet = false } = {}) {
   const pane = tab[side];
   if (side === 'remote' && !tab.session) { renderPane(tab, side); return; }
-  pane.loading = true;
-  pane.error = null;
-  if (tab === cur()) renderPaneHead(tab, side);
+  const path = pane.path, before = quiet && !pane.error ? JSON.stringify(pane.entries) : null;
+  const moved = () => pane.path !== path; // the user went to another folder meanwhile: that listing counts
+  if (!quiet) {
+    pane.loading = true;
+    pane.error = null;
+    if (tab === cur()) renderPaneHead(tab, side);
+  }
   setBusy(true);
   try {
     let entries;
     if (side === 'local') {
       entries = pane.path === '' ? S.local.roots.map((r) => ({ name: r, dir: true, size: 0, mtime: null, drive: true }))
         : await invoke('local_list', { path: pane.path, showHidden: !!S.settings.show_hidden });
-      if (pane.path) { S.settings.last_local_dir = pane.path; saveSettings(); }
+      if (moved()) return;
+      if (pane.path && !quiet) { S.settings.last_local_dir = pane.path; saveSettings(); }
     } else {
       entries = await invoke('remote_list', { session: tab.session, path: pane.path });
+      if (moved()) return;
       if (!S.settings.show_hidden) entries = entries.filter((e) => !e.name.startsWith('.'));
     }
+    if (before != null && JSON.stringify(entries) === before) return;
+    pane.error = null;
     pane.entries = entries;
     if (isLocalTab(tab) && !S.sites.some((x) => x.id === tab.site.id)) rememberTabs(); // its folders are kept
     pane.disk = null;
@@ -475,14 +484,16 @@ async function listPane(tab, side, { keepSel = true } = {}) {
     if (keepSel) { const names = new Set(entries.map((e) => e.name)); pane.sel = new Set([...pane.sel].filter((n) => names.has(n))); }
     else pane.sel.clear();
   } catch (e) {
+    if (moved()) return;
     pane.entries = [];
     pane.error = friendly(e);
     if (side === 'remote' && String(e) === 'NOT_CONNECTED') { tab.session = null; tab.status = 'offline'; }
   } finally {
-    pane.loading = false;
+    if (!quiet && !moved()) pane.loading = false;
     setBusy(false);
   }
-  if (tab === cur()) { renderPane(tab, side); renderStatus(); renderToolbar(); }
+  // the head stays when quiet: the user may be typing in its fields
+  if (tab === cur()) { if (quiet && !pane.error) renderRows(tab, side); else renderPane(tab, side); renderStatus(); renderToolbar(); }
 }
 
 function navigate(tab, side, path, { push = true } = {}) {
@@ -1778,9 +1789,10 @@ async function transfer(tab, fromSide, { dstPath = null, items = null, decide = 
         } catch { /* unreadable: treat as empty */ }
       }
       // create the folders before the files arrive (errors = already exists)
-      for (const d of [{ rel: '' }, ...walked.filter((x) => x.dir)]) {
-        const p = d.rel ? sideJoinRel(toSide, target, d.rel) : target;
-        await (up ? invoke('remote_mkdir', { session: tab.session, path: p }) : invoke('local_mkdir', { path: p })).catch(() => {});
+      const dirs = [{ rel: '' }, ...walked.filter((x) => x.dir)].map((d) => (d.rel ? sideJoinRel(toSide, target, d.rel) : target));
+      if (!up) await invoke('local_mkdirs', { paths: dirs });
+      else for (const p of dirs) {
+        await invoke('remote_mkdir', { session: tab.session, path: p }).catch(() => {});
       }
       for (const f of walked.filter((x) => !x.dir)) {
         const job = mkJob(tab, up, sideJoinRel(fromSide, it.path, f.rel), sideJoinRel(toSide, target, f.rel), `${it.name}/${f.rel}`, f.size);
@@ -1828,12 +1840,55 @@ async function transfer(tab, fromSide, { dstPath = null, items = null, decide = 
   const add = jobs.filter((j) => !skip.has(j));
   const skipped = jobs.filter((j) => skip.has(j));
   if (!add.length) { toast(t('Nincs mit átvinni (minden fájl kihagyva).')); listPane(tab, toSide); return { jobs: add, skipped }; }
-  S.queue.push(...add);
+  const queued = inBatches(tab, fromSide, add);
+  S.queue.push(...queued);
   renderQueue();
   renderToolbar();
+  if (jobs.length > 1) refreshLater(tab, toSide); // the new folders
   pump();
-  return { jobs: add, skipped };
+  return { jobs: queued, skipped };
 }
+
+/**
+ * Files out of an Amiga disk image go in batches: a hard disk can hold hundreds
+ * of thousands of small ones, too many for a job (and a row) each.
+ */
+function inBatches(tab, fromSide, jobs) {
+  const amiga = fsSide(tab, fromSide) ? inAmiga(tab, fromSide) : tab.site.protocol === 'adf';
+  if (!amiga || !fsSide(tab, fromSide === 'local' ? 'remote' : 'local') || jobs.length < 2) return jobs;
+  const out = [];
+  let part = [], size = 0;
+  const close = () => {
+    if (!part.length) return;
+    if (part.length === 1) out.push(part[0]);
+    else {
+      const job = mkJob(tab, part[0].dir === 'up', '', '', t('{0} és még {1} fájl', part[0].name, part.length - 1), size);
+      Object.assign(job, { local: part[0].local, remote: part[0].remote, count: part.length, items: new Set(part.map((j) => j.item)) });
+      job.files = part.map((j) => ({ local: j.local, remote: j.remote, size: j.size, name: j.name }));
+      out.push(job);
+    }
+    part = []; size = 0;
+  };
+  for (const j of jobs) {
+    if (part.length >= 1000 || (part.length && size + j.size > 128 * 1024 * 1024)) close();
+    part.push(j); size += j.size;
+  }
+  close();
+  return out;
+}
+
+/** Runs a job of `inBatches`; what failed stays in it, for "Retry failed". */
+async function runBatch(tab, job) {
+  const failed = await invoke('transfer_batch', { session: tab.session, id: job.id, direction: job.dir, files: job.files.map(({ local, remote }) => ({ local, remote })), size: job.size });
+  if (!failed.length) { job.files = null; return; }
+  const first = job.files[failed[0].index].name;
+  job.files = failed.map((f) => job.files[f.index]);
+  job.count = failed.length;
+  job.size = job.files.reduce((n, f) => n + f.size, 0);
+  job.done = 0;
+  throw t('{0} fájl nem sikerült. Az első: {1}: {2}', failed.length, first, friendly(failed[0].error));
+}
+const filesOf = (jobs) => jobs.reduce((n, j) => n + (j.count || 1), 0);
 
 /**
  * Files to an Agon go as one YMODEM batch (one job): the receiver on the Agon
@@ -1878,11 +1933,18 @@ function pump() {
   renderTabs();
 }
 
-const refreshAfter = new Map();
+const refreshAfter = new Map(), refreshTook = new Map();
+/** Shows the files that have arrived so far, at most about once a second. */
 function refreshLater(tab, side) {
   const k = tab.id + side;
-  clearTimeout(refreshAfter.get(k));
-  refreshAfter.set(k, setTimeout(() => { if (S.tabs.includes(tab)) listPane(tab, side); }, 500));
+  if (refreshAfter.has(k)) return; // not put off by the next file, or it would only come at the end
+  const last = refreshTook.get(k) || 0;
+  refreshAfter.set(k, setTimeout(async () => {
+    const start = Date.now();
+    refreshAfter.delete(k);
+    if (S.tabs.includes(tab)) await listPane(tab, side, { quiet: true });
+    refreshTook.set(k, Date.now() - start);
+  }, Math.min(15000, Math.max(fsSide(tab, side) ? 1000 : 2000, last * 5)))); // a slow server is asked less often
 }
 
 async function runJob(tab, job) {
@@ -1893,6 +1955,7 @@ async function runJob(tab, job) {
   setBusy(true); // the bar under the toolbar runs while files are moving
   try {
     if (job.batch) await invoke('agon_send', { session: tab.session, id: job.id, files: job.batch });
+    else if (job.files) await runBatch(tab, job);
     else await invoke('transfer', { session: tab.session, id: job.id, direction: job.dir, local: job.local, remote: job.remote, size: job.size });
     job.status = 'done';
     job.done = Math.max(job.done, job.size);
@@ -1909,8 +1972,8 @@ async function runJob(tab, job) {
   if (!left) {
     const batch = S.queue.filter((j) => j.tabId === tab.id && j.finishedShown !== true && (j.status === 'done' || j.status === 'error'));
     batch.forEach((j) => (j.finishedShown = true));
-    const errs = batch.filter((j) => j.status === 'error').length;
-    if (batch.length > 1 || errs) toast(errs ? t('Átvitel kész, {0} hibával.', errs) : t('{0} fájl átvitele kész.', batch.length), errs ? 'err' : 'ok');
+    const errs = filesOf(batch.filter((j) => j.status === 'error'));
+    if (filesOf(batch) > 1 || errs) toast(errs ? t('Átvitel kész, {0} hibával.', errs) : t('{0} fájl átvitele kész.', filesOf(batch)), errs ? 'err' : 'ok');
   }
   renderToolbar();
   pump();
@@ -1935,6 +1998,7 @@ listen('xfer', (ev) => {
   }
   updateJobRow(job);
   renderQueueHeadSoon();
+  if (job.files) { const tab = S.tabs.find((x) => x.id === job.tabId); if (tab) refreshLater(tab, job.dir === 'up' ? 'remote' : 'local'); }
 });
 
 // OS files dropped on the window: upload when dropped on the remote side
@@ -2242,12 +2306,12 @@ async function syncNewDlg(tab, fromSide) {
     }
   } finally { setBusy(false); }
   if (!plan.files.length) { toast(t('{0} új mappa.', plan.dirs.length), 'ok'); listPane(tab, toSide); return; }
-  const jobs = plan.files.map((p) => mkJob(tab, up, sideJoinRel(fromSide, srcDir, p.f.rel), sideJoinRel(toSide, dstDir, p.f.rel), p.f.rel, p.f.size));
+  const jobs = inBatches(tab, fromSide, plan.files.map((p) => mkJob(tab, up, sideJoinRel(fromSide, srcDir, p.f.rel), sideJoinRel(toSide, dstDir, p.f.rel), p.f.rel, p.f.size)));
   S.queue.push(...jobs);
   renderQueue();
   renderToolbar();
   pump();
-  toast(t('{0} fájl a sorban.', jobs.length), 'ok');
+  toast(t('{0} fájl a sorban.', filesOf(jobs)), 'ok');
 }
 
 // ───────────────────────── AI ─────────────────────────
@@ -2486,7 +2550,7 @@ function copyName(name, dir, taken) {
 async function arrived(res, items) {
   if (!res) return [];
   await Promise.all(res.jobs.map((j) => j.finished));
-  return items.filter((it) => !res.skipped.some((j) => j.item === it.path) && res.jobs.every((j) => j.item !== it.path || j.status === 'done'));
+  return items.filter((it) => !res.skipped.some((j) => j.item === it.path) && res.jobs.every((j) => !(j.items ? j.items.has(it.path) : j.item === it.path) || j.status === 'done'));
 }
 
 async function pasteClip(tab, side, c) {
@@ -2659,13 +2723,13 @@ function renderXferStatus() {
   if (S.queueOpen || !active.length) { el.replaceChildren(); el.title = ''; return; }
   const total = batch.reduce((a, j) => a + (j.size || 0), 0);
   const done = batch.reduce((a, j) => a + (j.status === 'done' ? j.size || 0 : Math.min(j.done || 0, j.size || 0)), 0);
-  const files = batch.filter((j) => j.status === 'done').length;
-  const errs = batch.filter((j) => j.status === 'error').length;
+  const all = filesOf(batch), files = filesOf(batch.filter((j) => j.status === 'done'));
+  const errs = filesOf(batch.filter((j) => j.status === 'error'));
   const speed = batch.filter((j) => j.status === 'running').reduce((a, j) => a + (j.speed || 0), 0);
-  const pct = total ? Math.min(100, Math.floor((done * 100) / total)) : Math.floor((files * 100) / batch.length);
+  const pct = total ? Math.min(100, Math.floor((done * 100) / total)) : Math.floor((files * 100) / all);
   const up = active.some((j) => j.dir === 'up'), down = active.some((j) => j.dir === 'down');
   el.replaceChildren(icon(up && !down ? 'upload' : down && !up ? 'download' : 'queue'),
-    h('span', t('{0} / {1} fájl', files, batch.length)),
+    h('span', t('{0} / {1} fájl', files, all)),
     h('span.xb', h('i', { style: { width: pct + '%' } })),
     h('span', pct + '%'),
     speed ? h('span', fmtSpeed(speed) + (total > done ? ' · ' + t('hátra: {0}', fmtEta((total - done) / speed)) : '')) : null,
