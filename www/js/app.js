@@ -241,10 +241,22 @@ function newPane(side, path) {
   return { side, path, view: uiGet('fs.view.' + side) || 'details', entries: [], sel: new Set(), anchor: null, cursor: null, sort: loadSort(side), filter: '', back: [], loading: false, error: null };
 }
 
+/** The site fields a connection is made with. */
+const CONN_KEYS = ['protocol', 'host', 'port', 'user', 'password', 'key_path', 'passphrase', 'active', 's3_region', 's3_endpoint', 's3_bucket', 's3_path_style', 'sd_image', 'disk_image'];
+/** The connection attempt still running in the tab no longer counts: whatever comes of it is ignored. */
+const dropAttempt = (tab) => { tab.attempt = (tab.attempt || 0) + 1; };
+
 // A tab gets its site's new settings. A connected Agon takes the receiver and
 // the download program at once; console mode or the port need a new connection.
 function siteChanged(tab, site) {
+  const old = tab.site;
   tab.site = { ...site };
+  // still trying the old address: give that up, so the new one can be tried at once
+  if (tab.status === 'connecting' && !isNext(tab) && !isAgon(tab) && CONN_KEYS.some((k) => (old[k] || '') !== (site[k] || ''))) {
+    dropAttempt(tab);
+    tab.status = 'offline';
+    tab.error = null;
+  }
   if (!isAgon(tab) || !tab.session) return;
   invoke('agon_update', { session: tab.session, site: tab.site })
     .then((reconnect) => { if (reconnect) toast(t('Az Agon új beállításai (konzol mód, port) újrakapcsolódás után lépnek életbe.'), 'info', 8000); })
@@ -293,6 +305,7 @@ async function closeTab(i) {
   if (i < 0) return;
   for (const j of running) cancelJob(j);
   S.watches = S.watches.filter((w) => w.tabId !== tab.id);
+  dropAttempt(tab);
   if (tab.session) invoke('disconnect', { session: tab.session }).catch(() => {});
   else if (isNext(tab)) nextStopWaiting(tab);
   S.tabs.splice(i, 1);
@@ -362,11 +375,14 @@ async function connectTab(tab, accept = null, password = null) {
   }
   tab.status = 'connecting';
   tab.error = null;
+  dropAttempt(tab);
+  const my = tab.attempt;
   if (isNext(tab)) tab.pcAddresses = await invoke('next_addresses').catch(() => []);
   renderAll();
   try {
     const go = () => invoke('connect', { site: tab.site, password, acceptFingerprint: accept });
     const r = await (isNext(tab) ? go() : busy(go)); // the wait for a Next can be long: no busy bar
+    if (tab.attempt !== my) { invoke('disconnect', { session: r.session }).catch(() => {}); return; } // given up meanwhile
     tab.session = r.session;
     tab.status = 'connected';
     tab.askPass = false;
@@ -378,6 +394,7 @@ async function connectTab(tab, accept = null, password = null) {
     if (isUltimate(tab)) ultStatus(tab);
     await listPane(tab, 'remote');
   } catch (e) {
+    if (tab.attempt !== my) return; // given up meanwhile: a newer attempt may be running, or connected
     const s = String(e);
     tab.status = 'offline';
     if (isNext(tab) && s === 'CANCELLED') { renderAll(); return; } // stopped waiting
@@ -440,6 +457,10 @@ function nextWaiting(tab) {
 }
 
 async function disconnectTab(tab) {
+  if (tab.status === 'connecting') {
+    dropAttempt(tab);
+    if (isNext(tab)) await nextStopWaiting(tab); // frees the port for the next wait
+  }
   if (tab.session) await invoke('disconnect', { session: tab.session }).catch(() => {});
   tab.session = null;
   tab.status = 'offline';
@@ -2918,6 +2939,113 @@ function knownClientId() {
   return S.sites.find((x) => x.protocol === 'onedrive' && x.onedrive_client_id)?.onedrive_client_id || S.settings.onedrive_client_id || '';
 }
 
+/** The connection test makes sense here: not for a Next (it calls this computer) and local folders. */
+const canTest = (p) => p !== 'next' && p !== 'local';
+/** Nothing listens on the port, on any system ("os error 61" on macOS, 111 on Linux, 10061 on Windows). */
+const isRefused = (e) => /refused|os error (61|111|10061)\b/i.test(String(e));
+
+/**
+ * Tries a site as it is in the form, saved or not: connects, lists the start
+ * folder and disconnects. Gives the lines to show ({ok, text}), or null when
+ * the user cancelled a question. `alive` tells whether the form is still there.
+ */
+async function testSite(draft, alive) {
+  // an id of its own: nothing of the test may be written to the saved site
+  const site = { ...draft, id: 'test', host: draft.host.trim() };
+  const problem = siteProblem(site);
+  if (problem) return [{ ok: false, text: problem }];
+  const p = site.protocol;
+  const user = site.user.trim().toLowerCase();
+  const askPw = async () => {
+    const r = await formDlg(t('Jelszó – {0}', site.name || site.host), [
+      { name: 'password', label: p === 's3' ? t('Titkos kulcs (secret access key)') : t('Jelszó ({0}@{1})', site.user || 'anonymous', site.host), type: 'password' },
+    ], t('Teszt'), t('Csak ehhez a teszthez kell, a FileStar nem menti el.'));
+    return r ? r.password : null;
+  };
+  let password = '';
+  let asked = !!site.password;
+  const needsPw = p === 's3' || (p.startsWith('ftp') && user && user !== 'anonymous') || (p === 'smb' && user && user !== 'guest');
+  if (!asked && needsPw) {
+    password = await askPw();
+    if (password == null) return null;
+    asked = true;
+  }
+
+  const files = async () => {
+    let accept = null;
+    for (;;) {
+      let r;
+      try {
+        r = await invoke('connect', { site, password, acceptFingerprint: accept });
+      } catch (e) {
+        const s = String(e);
+        if (!alive()) return null;
+        if (s.startsWith('HOSTKEY_UNKNOWN:') && !accept) {
+          const fp = s.slice('HOSTKEY_UNKNOWN:'.length);
+          if (!await confirmDlg(t('Ismeretlen szerver'),
+            t('Először kapcsolódsz ehhez a szerverhez: {0}\n\nA szerver kulcsának ujjlenyomata:\n{1}\n\nHa ez megegyezik a szerver valódi kulcsával, fogadd el. A FileStar megjegyzi, és legközelebb nem kérdez.', `${site.host}:${site.port || 22}`, fp),
+            t('Elfogadás és kapcsolódás'))) return null;
+          accept = fp;
+          continue;
+        }
+        if (s.startsWith('HOSTKEY_CHANGED:')) return { ok: false, text: t('A szerver kulcsa megváltozott, ezért a FileStar nem kapcsolódik. Új ujjlenyomat: {0}', s.slice('HOSTKEY_CHANGED:'.length)) };
+        if (s === 'AUTH_FAILED' && p === 'sftp' && !asked) { // the keys did not work: try a password
+          password = await askPw();
+          if (password == null) return null;
+          asked = true;
+          continue;
+        }
+        return { ok: false, refused: isRefused(e), text: friendly(e) };
+      }
+      const dir = r.home || '/';
+      try {
+        const list = await invoke('remote_list', { session: r.session, path: dir });
+        return { ok: true, text: t('A kapcsolat működik. {0}: {1} elem', dir, list.length) };
+      } catch (e) {
+        return { ok: false, text: t('A kapcsolat létrejött, de a kezdőmappa nem olvasható ({0}): {1}', dir, friendly(e)) };
+      } finally {
+        await invoke('disconnect', { session: r.session }).catch(() => {});
+      }
+    }
+  };
+
+  const f = await files();
+  if (!f) return null;
+  if (p !== 'ultimate') {
+    if (f.refused) f.text = t('A szerver elérhető, de ezen a porton semmi sem fogadja a kapcsolatot. Ellenőrizd a portot, és hogy fut-e a szolgáltatás.') + '\n' + f.text;
+    return [f];
+  }
+  // the Ultimate has two services: files over FTP, run / mount / reset over REST
+  if (f.refused) f.text = t('az Ultimate visszautasította a kapcsolatot. Kapcsold be a menüjében: Network services → FTP File Service: Enabled, és mentsd el.') + '\n' + f.text;
+  let rest;
+  try {
+    const { info } = await invoke('ultimate', { site, req: { op: 'status' } });
+    rest = { ok: true, text: [info?.product, info?.firmware_version].filter(Boolean).join(', ') || t('A kapcsolat működik.') };
+  } catch (e) {
+    rest = { ok: false, text: friendly(e) + '\n' + t('A futtatáshoz, a csatoláshoz és a resethez kell: Web Remote Control Service: Enabled.') };
+  }
+  return [{ ok: f.ok, text: 'FTP: ' + f.text }, { ok: rest.ok, text: 'REST API: ' + rest.text }];
+}
+
+/** The Test button of the site form with its result under it. */
+function testRow(s, formEl) {
+  const out = h('div.sm-test-out');
+  let run = 0;
+  const btn = h('button.btn', { type: 'button', on: { click: async () => {
+    const my = ++run;
+    btn.disabled = true;
+    out.replaceChildren(h('div.line', icon('refresh', 'spin'), h('span', t('Tesztelés…'))));
+    let lines = null;
+    try { lines = await testSite(s, () => btn.isConnected); } catch (e) { lines = [{ ok: false, text: friendly(e) }]; }
+    btn.disabled = false;
+    if (my !== run) return; // edited meanwhile: the result is about the old data
+    out.replaceChildren(...(lines || []).map((l) => h('div.line' + (l.ok ? '.ok' : '.err'), icon(l.ok ? 'check' : 'close'), h('span', l.text))));
+  } } }, icon('check'), t('Kapcsolat tesztelése'));
+  // a result does not stay beside changed data
+  formEl.oninput = () => { run++; out.replaceChildren(); };
+  return h('div.sm-test', btn, out);
+}
+
 async function siteManager(selectId = null, mode = null) {
   const sites = S.sites.map((s) => ({ ...s }));
   let selId = selectId || sites[0]?.id || null;
@@ -3158,6 +3286,7 @@ async function siteManager(selectId = null, mode = null) {
           h('li', t('Kapcsolódj, amikor az Agon a parancssornál vár (nem fut rajta program). A jobb oldali panel az SD kártya mappáit mutatja; a fájlokat húzd át, a Konzol gomb az Agon szövegét mutatja.')))));
       rows.push(h('div.note', icon('info'), t('Konzol mód nélkül az Agon csak fogad: indítsd el a fogadót a célmappában, mielőtt küldesz. A port megnyitása újraindíthatja a VDP-t, ezért a FileStar a kapcsolat végéig nyitva tartja, és nem nyitja meg, ha más program használja. A köteg a VDP memóriájába fér (néhány MB). Szóközt tartalmazó név nem adható át a MOS parancsainak.')));
     }
+    if (canTest(p)) rows.push(testRow(s, formEl));
     const browseRight = async () => {
       try { const d = await invoke('plugin:dialog|open', { options: { directory: true, multiple: false, title: t('Jobb oldali kezdőmappa') } }); if (d) { s.remote_dir = Array.isArray(d) ? d[0] : d; drawForm(); } } catch (e) { toast(e, 'err'); }
     };

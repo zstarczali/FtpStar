@@ -1,6 +1,17 @@
 FileStar - What's new
 ====================
 
+1.0.2
+-----
+- "Test connection" button in the Site Manager: it connects with the data
+  in the form (saved or not), lists the start folder and disconnects.
+  - For a Commodore Ultimate it checks the FTP server and the REST API
+    separately, and tells what to switch on in the Ultimate's menu.
+  - Not for ZX Spectrum Next (Wi-Fi) and local folder sites.
+- Fixed: after connecting to a wrong address, the corrected one could not
+  be tried until the first attempt timed out, and the late error of that
+  attempt could mark a working connection as disconnected.
+
 1.0.1
 -----
 - Amiga hard disk images: copying files out of them is much faster,
